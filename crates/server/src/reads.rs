@@ -12,8 +12,12 @@
 //! Each entry counts at most `ENTRY_DAILY_CAP` readers a day, which bounds what one
 //! client with many addresses or User-Agents adds to it; it doesn't stop that client
 //! ranking the entry first (#114).
+//!
+//! A reader past either cap isn't kept in memory either, so a client rotating its
+//! User-Agent can't grow the set past the caps (#186); the same reader reading again
+//! past the day's cap adds to its `dropped` again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use axum::http::{HeaderMap, header};
@@ -64,6 +68,21 @@ struct Today {
     day: Date,
     salt: [u8; 32],
     seen: HashSet<[u8; 32]>,
+    /// How many of `seen` read each entry, so a reader past an entry's cap isn't kept.
+    per_entry: HashMap<i64, i64>,
+}
+
+/// What a read is to the counter's memory.
+#[derive(Debug, PartialEq, Eq)]
+enum Read {
+    /// A reader not counted today: its hash.
+    First([u8; 32]),
+    /// A reader already counted today.
+    Again,
+    /// A new reader past the day's cap, which the day's `dropped` counts.
+    PastDay,
+    /// A new reader past its entry's cap, which nothing counts.
+    PastEntry,
 }
 
 impl ReadCounter {
@@ -88,9 +107,18 @@ impl ReadCounter {
         self.cap
     }
 
-    /// The hash that stands for `reader` of `entry_seq` as `kind` on `day`, or `None`
-    /// when this server has already counted it today.
-    fn first_read(&self, day: Date, entry_seq: i64, kind: &str, reader: &str) -> Option<[u8; 32]> {
+    /// How many of today's readers it holds in memory.
+    pub fn remembered(&self) -> usize {
+        let today = self
+            .today
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        today.as_ref().map_or(0, |today| today.seen.len())
+    }
+
+    /// What a read of `entry_seq` by `reader` as `kind` on `day` is. A reader past
+    /// either cap isn't kept, so memory stops growing at the caps (#186).
+    fn read(&self, day: Date, entry_seq: i64, kind: &str, reader: &str) -> Read {
         let mut today = self
             .today
             .lock()
@@ -102,6 +130,7 @@ impl ReadCounter {
                 day,
                 salt,
                 seen: HashSet::new(),
+                per_entry: HashMap::new(),
             });
         }
         let today = today.as_mut().expect("set above");
@@ -112,7 +141,18 @@ impl ReadCounter {
         hash.update([0]);
         hash.update(reader.as_bytes());
         let hash: [u8; 32] = hash.finalize().into();
-        today.seen.insert(hash).then_some(hash)
+        let of_entry = today.per_entry.entry(entry_seq).or_default();
+        if today.seen.contains(&hash) {
+            Read::Again
+        } else if today.seen.len() as i64 >= self.cap {
+            Read::PastDay
+        } else if *of_entry >= self.entry_cap {
+            Read::PastEntry
+        } else {
+            today.seen.insert(hash);
+            *of_entry += 1;
+            Read::First(hash)
+        }
     }
 }
 
@@ -201,12 +241,13 @@ pub async fn record(
 ) -> Result<(), sqlx::Error> {
     let kind = kind.name();
     let day = now.date();
-    let Some(hash) = counter.first_read(day, entry_seq, kind, reader) else {
-        return Ok(());
+    let read = match counter.read(day, entry_seq, kind, reader) {
+        Read::Again | Read::PastEntry => return Ok(()),
+        read => read,
     };
     let day = day.to_string();
-    let hash = hash.to_vec();
     let mut tx = db::write_tx(pool).await?;
+    // The day's rows hold the caps too, for readers a restart forgot.
     let counted = sqlx::query!(
         r#"SELECT COUNT(*) AS "day!: i64",
                   IFNULL(SUM(entry_seq = ?2), 0) AS "entry!: i64"
@@ -216,25 +257,31 @@ pub async fn record(
     )
     .fetch_one(&mut *tx)
     .await?;
-    if counted.day >= counter.cap {
-        sqlx::query!(
-            "INSERT INTO read_days (day, dropped) VALUES (?, 1)
-             ON CONFLICT (day) DO UPDATE SET dropped = dropped + 1",
-            day
-        )
-        .execute(&mut *tx)
-        .await?;
-    } else if counted.entry < counter.entry_cap {
-        sqlx::query!(
-            "INSERT OR IGNORE INTO entry_readers (entry_seq, day, kind, reader)
-             VALUES (?, ?, ?, ?)",
-            entry_seq,
-            day,
-            kind,
-            hash
-        )
-        .execute(&mut *tx)
-        .await?;
+    match read {
+        Read::First(hash) if counted.day < counter.cap => {
+            if counted.entry < counter.entry_cap {
+                let hash = hash.to_vec();
+                sqlx::query!(
+                    "INSERT OR IGNORE INTO entry_readers (entry_seq, day, kind, reader)
+                     VALUES (?, ?, ?, ?)",
+                    entry_seq,
+                    day,
+                    kind,
+                    hash
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        _ => {
+            sqlx::query!(
+                "INSERT INTO read_days (day, dropped) VALUES (?, 1)
+                 ON CONFLICT (day) DO UPDATE SET dropped = dropped + 1",
+                day
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
     }
     tx.commit().await
 }

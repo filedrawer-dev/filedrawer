@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO read_days (day, dropped) VALUES (?, 1)\n                 ON CONFLICT (day) DO UPDATE SET dropped = dropped + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "e5385425df36433ac148cafde4424ecfee46f3280584c61fdb41854168411ded"
+}

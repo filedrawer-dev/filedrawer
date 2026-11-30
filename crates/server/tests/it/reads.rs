@@ -411,6 +411,9 @@ async fn past_the_daily_cap_reads_go_uncounted_and_are_counted_as_dropped() {
             .await
             .unwrap();
     }
+    // Readers past the cap aren't remembered, so memory stays bounded and "d"
+    // reading twice is dropped twice (#186).
+    assert_eq!(counter.remembered(), 2);
     reads::tidy(&app.pool, datetime!(2026-11-20 01:00 UTC))
         .await
         .unwrap();
@@ -419,7 +422,45 @@ async fn past_the_daily_cap_reads_go_uncounted_and_are_counted_as_dropped() {
             .fetch_one(&app.pool)
             .await
             .unwrap();
-    assert_eq!(day, (2, 2));
+    assert_eq!(day, (2, 3));
+}
+
+#[tokio::test]
+async fn after_a_restart_the_days_rows_still_hold_both_caps() {
+    let app = test_app().await;
+    let full = seq_of(&app, &app.submit(&entry("Read to its cap", "")).await).await;
+    let other = seq_of(&app, &app.submit(&entry("Read once more", "")).await).await;
+    let at = datetime!(2026-11-19 12:00 UTC);
+    let before = ReadCounter::with_entry_cap(3, 2);
+    for reader in ["a", "b"] {
+        reads::record(&app.pool, &before, full, Kind::Agent, reader, at)
+            .await
+            .unwrap();
+    }
+    // A restart: a new counter whose memory holds none of the day's readers.
+    let after = ReadCounter::with_entry_cap(3, 2);
+    reads::record(&app.pool, &after, full, Kind::Agent, "c", at)
+        .await
+        .unwrap();
+    reads::record(&app.pool, &after, other, Kind::Agent, "c", at)
+        .await
+        .unwrap();
+    reads::record(&app.pool, &after, other, Kind::Agent, "d", at)
+        .await
+        .unwrap();
+    reads::tidy(&app.pool, datetime!(2026-11-20 01:00 UTC))
+        .await
+        .unwrap();
+    assert_eq!(
+        daily(&app, full).await,
+        [("2026-11-19".to_string(), "agent".to_string(), 2)]
+    );
+    let day: (i64, i64) =
+        sqlx::query_as("SELECT readers, dropped FROM read_days WHERE day = '2026-11-19'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(day, (3, 1));
 }
 
 #[tokio::test]
@@ -474,6 +515,8 @@ async fn past_an_entrys_daily_cap_its_reads_go_uncounted_while_others_still_coun
     reads::record(&app.pool, &counter, other, Kind::Agent, "a", at)
         .await
         .unwrap();
+    // "c", past the flooded entry's cap, isn't remembered; the other entry's reader is.
+    assert_eq!(counter.remembered(), 3);
     // The next day the entry counts again.
     let next = datetime!(2026-11-20 12:00 UTC);
     reads::record(&app.pool, &counter, flooded, Kind::Agent, "d", next)
