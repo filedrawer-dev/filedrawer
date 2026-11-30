@@ -2,12 +2,14 @@
 //! point an agent to `/skill.md` (design.md, Agent interface; Pages for people).
 
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
 use crate::entries::{self, Filters};
 use crate::error::AppError;
+use crate::limits::ClientIp;
+use crate::page_reads;
 use crate::pages::{Drawer, HomePage, View, page};
 use crate::respond::{RunsOwnScript, echoed, wants_page};
 use crate::routes::read::DEFAULT_LIMIT;
@@ -27,8 +29,11 @@ pub struct HomeQuery {
 pub async fn home(
     State(state): State<AppState>,
     Query(query): Query<HomeQuery>,
+    method: Method,
+    ip: ClientIp,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    page_reads::count(&state, "/", &method, &headers, &ip);
     if !wants_page(&headers) {
         return Ok((
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],

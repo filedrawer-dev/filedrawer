@@ -383,6 +383,7 @@ async fn serve() -> ExitCode {
         passwords: Default::default(),
         searches: Default::default(),
         reads: Default::default(),
+        page_reads: Default::default(),
         request_log: RequestLog::for_environment(config.environment, &config.database)
             .map(Arc::new),
         github_login: config.github_oauth.clone().map(|app| {

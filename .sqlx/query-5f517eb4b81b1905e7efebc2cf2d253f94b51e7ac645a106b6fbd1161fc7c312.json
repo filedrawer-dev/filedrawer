@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO page_reads_daily (path, day, kind, readers)\n             SELECT path, day, kind, COUNT(*) FROM page_readers WHERE day = ?1\n             GROUP BY path, kind\n             ON CONFLICT (path, day, kind) DO UPDATE SET readers = readers + excluded.readers",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "5f517eb4b81b1905e7efebc2cf2d253f94b51e7ac645a106b6fbd1161fc7c312"
+}

@@ -37,6 +37,7 @@ pub mod mail_queue;
 mod markdown;
 mod notices;
 pub mod outbound;
+pub mod page_reads;
 mod pages;
 pub mod passwords;
 mod provenance;
@@ -173,6 +174,8 @@ pub struct AppState {
     pub searches: std::sync::Arc<search::Places>,
     /// Today's readers of each entry, for Most read, and the salt they're hashed with.
     pub reads: std::sync::Arc<reads::ReadCounter>,
+    /// Today's readers of the home page and the install path's pages, and their salt.
+    pub page_reads: std::sync::Arc<page_reads::PageCounter>,
     /// GitHub sign-in, when this environment has an OAuth App
     /// (`Config::github_oauth`); without one its routes aren't served.
     pub github_login: Option<std::sync::Arc<github_login::GithubLogin>>,

@@ -16,6 +16,7 @@ use crate::error::with_causes;
 use crate::event_log::Read;
 use crate::link_checks::LinkEvents;
 use crate::mail::Email;
+use crate::page_reads::{self, PageCounter};
 use crate::respond::{DELIMITER, one_line};
 use crate::screening::Failure;
 use crate::time::{parse, parse_day, stamp};
@@ -191,7 +192,7 @@ struct Report {
 /// A UTC day on which the read counter or the search log took half its daily cap or
 /// more.
 struct CapDay {
-    what: &'static str,
+    what: String,
     day: Date,
     counted: i64,
     cap: i64,
@@ -255,11 +256,13 @@ struct Feedback {
 }
 
 /// The days from `first` to `last` on which the read counter, taking at most
-/// `read_cap` readers a day, or the search log took half their cap or more. Each
-/// drops only once full, so a day that dropped any is among them.
+/// `read_cap` readers a day, the search log, or the page counter for one page took
+/// half their cap or more. Each drops only once full, so a day that dropped any is
+/// among them.
 async fn cap_days(
     pool: &SqlitePool,
     read_cap: i64,
+    pages: &PageCounter,
     first: Date,
     last: Date,
 ) -> Result<Vec<CapDay>, sqlx::Error> {
@@ -283,15 +286,35 @@ async fn cap_days(
         )
         .fetch_one(pool)
         .await?;
+        let mut loads = Vec::new();
+        for page in page_reads::PAGES {
+            // A closed day's readers are its daily counts; an open day's are still rows.
+            let counted = sqlx::query!(
+                r#"SELECT IFNULL((SELECT SUM(readers) FROM page_reads_daily WHERE path = ?1 AND day = ?2), 0)
+                            + (SELECT COUNT(*) FROM page_readers WHERE path = ?1 AND day = ?2) AS "counted!: i64",
+                          IFNULL((SELECT dropped FROM page_reads_dropped WHERE path = ?1 AND day = ?2), 0) AS "dropped!: i64""#,
+                page,
+                key
+            )
+            .fetch_one(pool)
+            .await?;
+            loads.push(CapDay {
+                what: format!("page counter for {page}"),
+                day,
+                counted: counted.counted,
+                cap: pages.cap(),
+                dropped: counted.dropped + pages.unwritten_dropped(day, page),
+            });
+        }
         let read = CapDay {
-            what: "read counter",
+            what: "read counter".to_string(),
             day,
             counted: read.counted,
             cap: read_cap,
             dropped: read.dropped,
         };
         let searched = CapDay {
-            what: "search log",
+            what: "search log".to_string(),
             day,
             counted: searched.counted,
             cap: search_log::MAX_PER_DAY,
@@ -300,6 +323,7 @@ async fn cap_days(
         days.extend(
             [read, searched]
                 .into_iter()
+                .chain(loads)
                 .filter(|load| load.counted * 2 >= load.cap),
         );
         day = day.next_day().expect("a day before the end of time");
@@ -382,7 +406,14 @@ impl Report {
         let feedback_total = feedback.len();
         feedback.drain(..feedback_total.saturating_sub(FEEDBACK_IN_FULL));
         let (mail_dropped, mail_late) = mail_queue::dropped_and_late(pool, start, now).await?;
-        let caps = cap_days(pool, state.reads.cap(), start.date(), now.date()).await?;
+        let caps = cap_days(
+            pool,
+            state.reads.cap(),
+            &state.page_reads,
+            start.date(),
+            now.date(),
+        )
+        .await?;
         Ok(Report {
             start,
             now,

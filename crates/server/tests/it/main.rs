@@ -42,6 +42,7 @@ mod live_preview;
 mod mail_queue;
 mod migration_rollback;
 mod migrations;
+mod page_reads;
 mod pages;
 mod passwords;
 mod provenance;

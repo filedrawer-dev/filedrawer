@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO page_reads_dropped (path, day, dropped) VALUES (?, ?, ?)\n             ON CONFLICT (path, day) DO UPDATE SET dropped = dropped + excluded.dropped",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c4b1f0c3bfc429b65d1a3a5e4227dcdad135f39619bc2fb9152c868cada00d55"
+}

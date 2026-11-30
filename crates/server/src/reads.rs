@@ -137,12 +137,8 @@ impl Kind {
         if user_agent(headers).starts_with(SKILL_CLIENT) {
             return Some(Kind::Agent);
         }
-        let prefetch = headers.contains_key("sec-purpose")
-            || headers
-                .get("purpose")
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| value.eq_ignore_ascii_case("prefetch"));
-        (wants_page(headers) && bearer_token(headers).is_none() && !prefetch).then_some(Kind::Page)
+        (wants_page(headers) && bearer_token(headers).is_none() && !is_prefetch(headers))
+            .then_some(Kind::Page)
     }
 
     pub fn name(self) -> &'static str {
@@ -151,6 +147,15 @@ impl Kind {
             Kind::Page => "page",
         }
     }
+}
+
+/// Whether a request is a browser's prefetch or prerender, which no one asked to read.
+pub fn is_prefetch(headers: &HeaderMap) -> bool {
+    headers.contains_key("sec-purpose")
+        || headers
+            .get("purpose")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case("prefetch"))
 }
 
 /// Who read, for counting: the account behind the request's token or session, or

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM page_reads_dropped WHERE day < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "46eaf8d943959e4ed59e9e31bd1e99e46858564922c7f8939384bcbd0f9dcfdc"
+}

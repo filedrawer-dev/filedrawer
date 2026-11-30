@@ -121,6 +121,11 @@ pub async fn run_tidier(state: AppState) {
         if let Err(error) = crate::reads::tidy(&state.pool, OffsetDateTime::now_utc()).await {
             tracing::error!(%error, "tidying the read counts failed");
         }
+        if let Err(error) =
+            crate::page_reads::tidy(&state.pool, &state.page_reads, OffsetDateTime::now_utc()).await
+        {
+            tracing::error!(%error, "tidying the page counts failed");
+        }
         if let Err(error) = crate::mail_queue::tidy(&state.pool, OffsetDateTime::now_utc()).await {
             tracing::error!(%error, "tidying the mail queue failed");
         }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO page_readers (path, day, kind, reader) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c0d48c1db69ea46c0a8e09fc01b49e88dfa8f28943aaf8b48268827960aba271"
+}

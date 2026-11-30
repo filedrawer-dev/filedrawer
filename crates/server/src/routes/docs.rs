@@ -3,11 +3,13 @@
 //! compiled in, so they match this build of the server.
 
 use axum::extract::{Path, State};
-use axum::http::header;
+use axum::http::{HeaderMap, Method, header};
 use axum::response::IntoResponse;
 
 use crate::AppState;
 use crate::error::AppError;
+use crate::limits::ClientIp;
+use crate::page_reads::{self, PAGES};
 use crate::routes::files::host_of;
 use crate::skills::{self, Skill};
 
@@ -20,7 +22,13 @@ const MARKDOWN: &str = "text/markdown; charset=utf-8";
 /// `X-Filedrawer-Skills`, which the installed skills read from a HEAD of this route
 /// alone, and the commit the server was built from in `X-Filedrawer-Commit`, which
 /// ops/deploy-production reads.
-pub async fn skill(State(state): State<AppState>) -> impl IntoResponse {
+pub async fn skill(
+    State(state): State<AppState>,
+    method: Method,
+    ip: ClientIp,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    page_reads::count(&state, "/skill.md", &method, &headers, &ip);
     let text = INSTALL
         .replace("{{BASE}}", &state.public_url)
         .replace("{{HOST}}", host_of(&state.public_url))
@@ -59,7 +67,13 @@ fn download_command(public_url: &str) -> String {
 /// `/install.sh`: the installer `/skill.md` has the agent download and run, pointed at
 /// this site, so production serves the repo's bytes. Always plain text, so a browser
 /// shows it, with the commit it was built from for comparing it with the repo.
-pub async fn installer(State(state): State<AppState>) -> impl IntoResponse {
+pub async fn installer(
+    State(state): State<AppState>,
+    method: Method,
+    ip: ClientIp,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    page_reads::count(&state, "/install.sh", &method, &headers, &ip);
     (
         [
             (
@@ -80,10 +94,17 @@ pub async fn installer(State(state): State<AppState>) -> impl IntoResponse {
 pub async fn skill_file(
     State(state): State<AppState>,
     Path((name, path)): Path<(String, String)>,
+    method: Method,
+    ip: ClientIp,
+    headers: HeaderMap,
 ) -> Result<impl IntoResponse, AppError> {
     let text = Skill::named(&name)
         .and_then(|skill| skill.file(&path))
         .ok_or(AppError::NotFound)?;
+    let asked = format!("/skills/{name}/{path}");
+    if let Some(page) = PAGES.into_iter().find(|page| *page == asked) {
+        page_reads::count(&state, page, &method, &headers, &ip);
+    }
     Ok((
         [(header::CONTENT_TYPE, MARKDOWN)],
         skills::for_site(text, &state.public_url),

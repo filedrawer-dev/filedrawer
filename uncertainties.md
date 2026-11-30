@@ -1024,6 +1024,20 @@ The owner settled the email's sections and the rules in design.md's Admin sectio
 - The first run, or one after a wrong clock, reports from the previous UTC midnight.
   Against: a first run late in the day reports up to 48 hours.
 
+#### The page counter's rules
+
+The owner chose distinct readers a day, read through SQL, the five pages, the privacy wording and a cap in the daily email (2026-11-30); these rules are the agent's.
+- Who counts: every client, split into a browser (`page`) and anything else (`other`); or only browsers and the skills, as for entries.
+  Chosen: every client, since agents fetch `/skill.md` and `/install.sh` with their own fetch tools and curl, which the entry rule would leave out.
+  Against: crawlers and link unfurlers fill `/`'s `other`, and one agent can count twice on `/skill.md` (fetch tool, then curl).
+- The cap: 10,000 readers for each page a day; or one cap across the pages.
+  Chosen: per page, so a flood of `/` can't stop `/install.sh` counting (the brief review's finding).
+  Against: up to 50,000 rows a day before the tidier, five times one shared cap's.
+- Writing the count: in a spawned task, off the request; or awaited before the response, as the entry counter does.
+  Chosen: spawned, so a busy database can't delay `/`, with at most 256 counts in flight, past which a read counts as dropped.
+  Against: a flood with a slow database drops reads the cap would have taken.
+- HEAD requests and prefetches don't count, as for entries.
+
 ## Architecture
 
 #### The unknown-field report: what it counts and shows

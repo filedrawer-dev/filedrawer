@@ -16,6 +16,7 @@ use filedrawer_server::config::Environment;
 use filedrawer_server::daily_email::{DailyRun, HttpPinger, Pinger, Pinging, send_daily_email};
 use filedrawer_server::mail::{Email, MailError, Mailer, Sending};
 use filedrawer_server::mail_queue::{self, Queued};
+use filedrawer_server::page_reads::{self, PageCounter};
 use filedrawer_server::reads::{self, ReadCounter};
 use time::{Date, Duration, OffsetDateTime};
 
@@ -970,6 +971,57 @@ async fn the_read_counter_at_half_its_cap_is_listed_and_past_it_sends_the_email(
     assert!(
         body.contains(&format!(
             "- read counter, {day_over}: 4 counted, of a cap of 4 a day; 2 more went uncounted"
+        )),
+        "{body}"
+    );
+}
+
+/// Counts `readers` distinct readers of `/install.sh` now, through `app`'s page counter.
+async fn install_read_by(app: &TestApp, readers: usize) {
+    for n in 0..readers {
+        page_reads::record(
+            &app.pool,
+            &app.state.page_reads,
+            "/install.sh",
+            page_reads::Kind::Other,
+            &format!("reader {n}"),
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_page_at_half_its_cap_is_listed_and_past_it_sends_the_email() {
+    let (mut half, _) = app_in(Environment::Staging, true).await;
+    half.state.page_reads = Arc::new(PageCounter::new(4));
+    on_one_day(async || install_read_by(&half, 2).await).await;
+    assert_eq!(
+        send_daily_email(&half.state, soon()).await.unwrap(),
+        DailyRun::Quiet
+    );
+    let (mut listed, _) = app_in(Environment::Dev, true).await;
+    listed.state.page_reads = Arc::new(PageCounter::new(4));
+    let ((), day_listed) = on_one_day(async || install_read_by(&listed, 2).await).await;
+    feedback(&listed, "x", "y", "z").await;
+    send_daily_email(&listed.state, soon()).await.unwrap();
+    let body = the_report(&listed).body;
+    assert!(
+        body.contains(&format!(
+            "- page counter for /install.sh, {day_listed}: 2 counted, of a cap of 4 a day\n"
+        )),
+        "{body}"
+    );
+    // Drops the tidier hasn't written yet are reported too.
+    let (mut over, _) = app_in(Environment::Staging, true).await;
+    over.state.page_reads = Arc::new(PageCounter::new(4));
+    let ((), day_over) = on_one_day(async || install_read_by(&over, 6).await).await;
+    send_daily_email(&over.state, soon()).await.unwrap();
+    let body = the_report(&over).body;
+    assert!(
+        body.contains(&format!(
+            "- page counter for /install.sh, {day_over}: 4 counted, of a cap of 4 a day; 2 more went uncounted"
         )),
         "{body}"
     );
