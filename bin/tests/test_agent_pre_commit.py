@@ -4,8 +4,9 @@ bin/checks-needed decides. llm-toolbox's agent-commit-gate sets CHECK_BASE to th
 nearest commit that passed the hook; these tests set it themselves, to HEAD unless a
 test says otherwise, as at an agent's commit. They run the real hook and
 bin/checks-needed in a scratch workspace, the hook with fakes of cargo and uvx first on
-PATH that note their arguments, so no real check runs. Which references count is asked
-of bin/checks-needed directly, which is faster."""
+PATH that note their arguments, so no real check runs, and a fake us-spelling that
+passes in silence. Which references count is asked of bin/checks-needed directly, which
+is faster."""
 
 import fcntl
 import hashlib
@@ -126,6 +127,9 @@ FAKE = (
     'echo "$(basename "$0") $*" >> "$FAKE_LOG"\n'
     'if [ -n "${CHECK_QUEUE_EXIT+set}" ]; then echo saw-CHECK_QUEUE_EXIT >> "$FAKE_LOG"; fi\n'
 )
+# llm-toolbox's us-spelling, which every check runs: a pass that notes nothing, so the
+# calls each test expects are the cargo and uvx ones alone.
+QUIET = "#!/bin/sh\nexit 0\n"
 
 
 def git(repo: Path, *args: str, env: dict | None = None) -> str:
@@ -227,17 +231,28 @@ def hook(
 
 
 def hook_env(repo: Path, env: dict | None, base: str | None) -> dict:
-    """The hook's environment, as hook() takes `env` and `base`: fakes of cargo and uvx
-    first on PATH, which note their calls in the log `calls` beside the repo, emptied
-    here, TMPDIR the folder `tmp` beside it, where the hook keeps its check folder,
-    and FILEDRAWER_CHECK_SLOT the folder `slot` beside it. A value of None in `env`
-    leaves that variable unset."""
+    """The hook's environment, as hook() takes `env` and `base`: fakes of cargo, uvx
+    and us-spelling first on PATH, the first two noting their calls in the log `calls`
+    beside the repo, emptied here, TMPDIR the folder `tmp` beside it, where the hook
+    keeps its check folder, and FILEDRAWER_CHECK_SLOT the folder `slot` beside it. A
+    value of None in `env` leaves that variable unset; FAKE_US_SPELLING None leaves no
+    us-spelling on PATH at all, and, unless `env` names HOME, none in ~/.local/bin
+    either: HOME is then the empty folder `home` beside the repo."""
     (repo.parent / "tmp").mkdir(exist_ok=True)
     fakes = repo.parent / "fakes"
     fakes.mkdir(exist_ok=True)
-    for tool in ("cargo", "uvx"):
+    path = os.environ["PATH"].split(os.pathsep)
+    for tool, default in (("cargo", FAKE), ("uvx", FAKE), ("us-spelling", QUIET)):
         # FAKE_UVX in `env` replaces the fake uvx's text.
-        (fakes / tool).write_text((env or {}).get(f"FAKE_{tool.upper()}", FAKE))
+        text = (env or {}).get(f"FAKE_{tool.upper().replace('-', '_')}", default)
+        (fakes / tool).unlink(missing_ok=True)
+        if text is None:
+            path = [d for d in path if not (Path(d) / tool).exists()]
+            if tool == "us-spelling":
+                (repo.parent / "home").mkdir(exist_ok=True)
+                env = {"HOME": str(repo.parent / "home")} | (env or {})
+            continue
+        (fakes / tool).write_text(text)
         (fakes / tool).chmod(0o755)
     log = repo.parent / "calls"
     log.write_text("")
@@ -247,7 +262,7 @@ def hook_env(repo: Path, env: dict | None, base: str | None) -> dict:
         if k not in ("CHECK_BASE", "CHECK_QUEUE_EXIT", "CHECK_SECONDS_EXIT")
     }
     out |= {
-        "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
+        "PATH": os.pathsep.join([str(fakes), *path]),
         "TMPDIR": str(repo.parent / "tmp"),
         "FILEDRAWER_CHECK_SLOT": str(slot(repo)),
     }
@@ -1287,6 +1302,127 @@ def test_a_skills_script_that_cant_check_warns_and_passes(skills_repo):
     assert "couldn't check the skills" in done.stderr
 
 
+# llm-toolbox's us-spelling, which every check runs on the staged copy, whatever
+# changed, as a lint: a docs-only commit needs it most.
+
+NOTED = '#!/bin/sh\necho "us-spelling $* in $PWD" >> "$FAKE_LOG"\n'
+BRITISH = NOTED + 'echo "docs/notes.md:1: colour -> color"\nexit 1\n'
+ALL_MODES = pytest.mark.parametrize(
+    "args",
+    [(), ("--quick",), ("--quick", "--routes", "--rules", "--mods", "--caddy")],
+    ids=["the full check", "a small fix's check", "the commit check"],
+)
+
+
+def spelling_calls(repo: Path) -> list[str]:
+    return [
+        call
+        for call in (repo.parent / "calls").read_text().splitlines()
+        if call.startswith("us-spelling ")
+    ]
+
+
+@ALL_MODES
+def test_every_check_runs_us_spelling_on_the_staged_copy_for_a_docs_change(repo, args):
+    change(repo, "docs/notes.md")
+    assert run(repo, *args, env={"FAKE_US_SPELLING": NOTED}) == set()
+    [call] = spelling_calls(repo)
+    copy = re.fullmatch(r"us-spelling -C \. in (\S+)", call)
+    assert copy, call
+    # The check's copy of the index, which holds no .git.
+    assert Path(copy[1]).parent.parent == repo.parent / "tmp", call
+    assert Path(copy[1], "docs/notes.md").read_text() == "changed\n"
+
+
+@ALL_MODES
+def test_a_british_spelling_refuses_with_the_tools_lines(repo, args):
+    change(repo, "docs/notes.md")
+    _, done = hook(repo, *args, env={"FAKE_US_SPELLING": BRITISH}, code=1)
+    assert "docs/notes.md:1: colour -> color" in done.stdout + done.stderr
+    assert "us-spelling --fix" in done.stderr
+
+
+@ALL_MODES
+def test_a_us_spelling_that_cant_run_refuses_with_its_last_line(repo, args):
+    # Exit 2 is a usage error, such as a malformed allow line (us-spelling -h).
+    broken = (
+        "#!/bin/sh\necho 'reading .us-spelling-allow'\n"
+        "echo 'us-spelling: .us-spelling-allow:3: want PATH<TAB>STRING<TAB>REASON' >&2\n"
+        "exit 2\n"
+    )
+    change(repo, "docs/notes.md")
+    _, done = hook(repo, *args, env={"FAKE_US_SPELLING": broken}, code=1)
+    [refusal] = [line for line in done.stderr.splitlines() if "REFUSED" in line]
+    assert "us-spelling couldn't run" in refusal, done.stderr
+    assert ".us-spelling-allow:3: want PATH<TAB>STRING<TAB>REASON" in refusal
+    assert "British" not in done.stdout + done.stderr
+
+
+@ALL_MODES
+def test_us_spelling_off_path_is_found_in_home_local_bin(repo, args, tmp_path):
+    # A hook's PATH can lack ~/.local/bin, where llm-toolbox's install.py links it.
+    home_bin = tmp_path / "home" / ".local" / "bin"
+    home_bin.mkdir(parents=True)
+    (home_bin / "us-spelling").write_text(NOTED)
+    (home_bin / "us-spelling").chmod(0o755)
+    change(repo, "docs/notes.md")
+    env = {
+        "FAKE_US_SPELLING": None,
+        "SANDBOX_VM_ID": "vm",
+        "HOME": str(tmp_path / "home"),
+    }
+    hook(repo, *args, env=env)
+    assert len(spelling_calls(repo)) == 1
+
+
+def test_outside_the_queue_a_british_spelling_fails_at_once_not_after_the_queue(repo):
+    change(repo, "crates/app/src/lib.rs", "pub fn f() {}\n")
+    hook(repo, env=QUEUE_EXIT | {"FAKE_US_SPELLING": BRITISH}, code=1)
+    calls = (repo.parent / "calls").read_text().splitlines()
+    assert [call.split(" ")[0] for call in calls] == ["us-spelling"], calls
+
+
+def test_outside_the_queue_us_spelling_runs_before_asking_for_it(repo):
+    change(repo, "crates/app/src/lib.rs", "pub fn f() {}\n")
+    hook(repo, env=QUEUE_EXIT | {"FAKE_US_SPELLING": NOTED}, code=75)
+    assert len(spelling_calls(repo)) == 1
+
+
+@ALL_MODES
+def test_a_missing_us_spelling_off_the_sandbox_skips_in_one_line(repo, args):
+    change(repo, "docs/notes.md")
+    _, done = hook(repo, *args, env={"FAKE_US_SPELLING": None, "SANDBOX_VM_ID": None})
+    [line] = [line for line in done.stderr.splitlines() if "us-spelling" in line]
+    assert "skip" in line, done.stderr
+
+
+@ALL_MODES
+def test_a_missing_us_spelling_in_the_sandbox_refuses(repo, args):
+    change(repo, "docs/notes.md")
+    _, done = hook(
+        repo, *args, env={"FAKE_US_SPELLING": None, "SANDBOX_VM_ID": "vm"}, code=1
+    )
+    assert "COMMIT REFUSED" in done.stderr
+    assert "us-spelling" in done.stderr
+
+
+def test_the_real_us_spelling_reads_only_what_is_staged_in_the_copy(repo):
+    real = shutil.which("us-spelling")
+    if real is None:
+        if not os.environ.get("SANDBOX_VM_ID"):
+            pytest.skip("us-spelling comes from llm-toolbox, installed in the sandbox")
+        pytest.fail("us-spelling is missing: run llm-toolbox's install.py")
+    through = {"FAKE_US_SPELLING": f'#!/bin/sh\nexec "{real}" "$@"\n'}
+    change(repo, "docs/notes.md", "The colour of it.\n")
+    # Unstaged, it can neither fail the check nor rescue it.
+    (repo / "docs/notes.md").write_text("The color of it.\n")
+    _, done = hook(repo, "--quick", env=through, code=1)
+    assert "docs/notes.md:1: colour -> color" in done.stdout + done.stderr
+    git(repo, "add", "docs/notes.md")
+    (repo / "docs/notes.md").write_text("The colour of it.\n")
+    hook(repo, "--quick", env=through)
+
+
 def test_a_stale_query_cache_refusal_names_sqlx_refresh(repo):
     change(repo, "crates/server/src/lib.rs", "fn changed() {}\n")
     stale_cargo = FAKE + (
@@ -1336,7 +1472,7 @@ def test_the_checks_the_hook_runs_never_see_check_timings(repo):
     # Its own tests run hooks that would write their fakes' timings there.
     fake = FAKE + 'echo "uvx saw ${CHECK_TIMINGS-nothing}" >> "$FAKE_LOG"\n'
     change(repo, "bin/other")
-    assert timings(repo, env={"FAKE_UVX": fake}) == ["bin-tests"]
+    assert timings(repo, env={"FAKE_UVX": fake}) == ["us-spelling", "bin-tests"]
     assert "uvx saw nothing" in (repo.parent / "calls").read_text()
 
 
@@ -1355,6 +1491,7 @@ def test_a_failed_test_build_shows_its_output_and_runs_no_tests(repo):
 def test_the_hook_writes_each_check_it_runs_with_its_seconds(repo):
     change(repo, "crates/app/src/lib.rs", "pub fn f() {}\n")
     assert timings(repo) == [
+        "us-spelling",
         "bin-tests",
         "slot-wait",
         "nextest-build",
@@ -1364,19 +1501,19 @@ def test_the_hook_writes_each_check_it_runs_with_its_seconds(repo):
     ]
 
 
-def test_a_bin_only_change_times_only_bin_tests(repo):
+def test_a_bin_only_change_times_only_the_spelling_and_bin_tests(repo):
     change(repo, "bin/other")
-    assert timings(repo) == ["bin-tests"]
+    assert timings(repo) == ["us-spelling", "bin-tests"]
 
 
 def test_the_commit_checks_rules_are_timed_too(repo):
     change(repo, "bin/other")
-    assert timings(repo, "--quick", "--rules") == ["rules"]
+    assert timings(repo, "--quick", "--rules") == ["us-spelling", "rules"]
 
 
-def test_a_docs_change_times_nothing(repo):
+def test_a_docs_change_times_only_the_spelling(repo):
     change(repo, "docs/notes.md")
-    assert timings(repo) == []
+    assert timings(repo) == ["us-spelling"]
 
 
 def test_nextest_builds_before_it_runs(repo):

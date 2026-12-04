@@ -1,4 +1,4 @@
-# The screen's labelled cases
+# The screen's labeled cases
 
 `ops/smoke-staging eval` sends each entry here through staging's real screen, as the screen-test account, and compares the verdict with the folder it sits in: `public/`, `rejected/` or `review/` (`ops/smoke-staging -h`).
 Every entry is made up.

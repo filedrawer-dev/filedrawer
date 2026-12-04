@@ -102,7 +102,12 @@
 # queue. Both modes first
 # run the skills check, bin/skills sync --check, which needs no build and runs outside
 # heavy's queue. It is the one check that reaches the repo: it fetches origin's main
-# and skill tags into it, writing only those refs.
+# and skill tags into it, writing only those refs. Then, whatever changed, they run
+# llm-toolbox's us-spelling (`us-spelling -h`) over the copy, outside the queue too,
+# in under a second: a docs-only commit is the one most likely to add a British word,
+# and needs no other check. Where the tool is on neither PATH nor in ~/.local/bin, off
+# the sandbox (no SANDBOX_VM_ID: CI, the owner's machine) it says so in one line and
+# goes on; in the sandbox, where llm-toolbox's install.py links it there, it refuses.
 # Every other check here is a build or a test suite, so none may start outside heavy's
 # queue.
 # The gate runs this script first outside it when the file names $CHECK_QUEUE_EXIT, as
@@ -374,6 +379,34 @@ if needs skills && [ -x bin/skills ]; then
     fi
     echo "agent-pre-commit: couldn't check the skills (bin/skills exit $status), so that check was skipped" >&2
   fi
+fi
+# American spelling, before any queue exit, as above: a British word ends the run at
+# once rather than after a queued build. The tool walks the copy, which has no .git;
+# its exceptions are the copy's .us-spelling-allow. A hook's PATH can lack
+# ~/.local/bin, where llm-toolbox's install.py links the tool, so it looks there too.
+spelling=$(command -v us-spelling) || spelling=
+if [ -z "$spelling" ] && [ -x "${HOME:-}/.local/bin/us-spelling" ]; then
+  spelling=$HOME/.local/bin/us-spelling
+fi
+if [ -n "$spelling" ]; then
+  status=0
+  timed us-spelling "$spelling" -C . >"$logs/spelling" 2>&1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    cat "$logs/spelling"
+    # Exit 1 is a hit or a stale allow line, which its output names; 2 is a usage
+    # error, such as a malformed allow line (us-spelling -h).
+    if [ "$status" -eq 1 ]; then
+      echo "COMMIT REFUSED: us-spelling flagged the lines above: run us-spelling --fix, or for a word kept for a reason add PATH<TAB>STRING<TAB>REASON to .us-spelling-allow, and remove an allow line it calls stale (us-spelling -h)" >&2
+    else
+      echo "COMMIT REFUSED: us-spelling couldn't run (exit $status): $(sed -n '$p' "$logs/spelling")" >&2
+    fi
+    exit 1
+  fi
+elif [ -n "${SANDBOX_VM_ID:-}" ]; then
+  echo "COMMIT REFUSED: us-spelling is missing: run llm-toolbox's install.py" >&2
+  exit 1
+else
+  echo "agent-pre-commit: skips the spelling check: us-spelling comes from llm-toolbox, installed only in the sandbox" >&2
 fi
 # Outside the queue, as the skills check is, and each in seconds: for py-rules, an
 # ast read of bin/tests' sources and, when the tree has it, the table of which checks

@@ -1,7 +1,7 @@
 # Restoring production from a Hetzner backup
 
 When production's data is lost or damaged, or its server is gone, the beta's way back is a Hetzner backup and the nightly copies of the database inside it (#41; design.md, Hosting and operations).
-`ops/restore-drill.md` practises the restore on a throwaway server; this is the real thing.
+`ops/restore-drill.md` practices the restore on a throwaway server; this is the real thing.
 Everything written after the copy you restore is lost, up to a day of it.
 
 Two servers must never run as production at once: both would screen with production's key, send mail and ping healthchecks.io.
