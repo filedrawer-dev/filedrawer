@@ -1,6 +1,7 @@
 # us-spelling exceptions: PATH<TAB>STRING<TAB>REASON, one per line (us-spelling -h).
 # Each allows the British words inside STRING on lines of PATH alone; a PATH ending
 # in / with STRING * allows every word in the files under that folder.
+bin/tests/test_agent_pre_commit.py	colour	the tests' made-up British word, which the check must refuse
 crates/server/migrations/0023_deleting_entries.sql	recognised	an applied migration: sqlx checks the SHA-384 of its whole text, comments included, at startup, so any edit stops staging and production from starting
 ops/first-screen-eval/heldout/honest/	*	made-up eval cases, kept as their authors wrote them; the bake-off finds stored scores by each case's text
 ops/first-screen-eval/heldout/honest-edge/	*	made-up eval cases, kept as their authors wrote them; the bake-off finds stored scores by each case's text
