@@ -21,7 +21,7 @@ When a commit finishes an issue, end its message with `Closes #N`, so the owner'
 `uncertainties.md` holds the choices made while building that the owner hasn't settled yet.
 
 The owner has root on the VPS but keeps SSH keys out of the sandbox.
-The VPS runs Debian and the sandbox Ubuntu, so check a system path or a package's behaviour the server relies on against Debian's own sources (salsa.debian.org), not the sandbox: Ubuntu's `update-success-stamp`, which Debian never writes, once kept the Caddy guard failing.
+The VPS runs Debian and the sandbox Ubuntu, so check a system path or a package's behavior the server relies on against Debian's own sources (salsa.debian.org), not the sandbox: Ubuntu's `update-success-stamp`, which Debian never writes, once kept the Caddy guard failing.
 Anything done on the server is a tool the owner runs from their own machine, such as `ops/provision-vps`.
 
 ## Deploys
