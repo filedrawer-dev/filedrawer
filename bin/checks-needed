@@ -32,20 +32,21 @@ name and the first path that needs it:
 
 No paths needs every check: with nothing changed, nothing narrows them.
 
---bin-tests FILE also writes to FILE what the full check hands pytest for bin-tests,
-one argument a line: the bin test files that reach a changed path, sorted, or
-bin/tests, the whole suite. FILE is empty when no path needs bin-tests. A test reaches
-a path when one of its joins does, or when it names a script that reaches it, in turn;
-past that first step only a join that names the script itself counts, since a test
-that joins all of bin/ is no test of each script in it. A path that is an input of
-rust, skills or routes also picks bin/tests/test_checks_needed.py, whose table of this
-tree follows the references those checks read. The whole suite runs when nothing
-changed, when a changed path lies in bin/ or ops/ or is .gitattributes, and when a
-path is reached by a file in bin/tests that isn't a test_*.py file (a helper any test
-may import) or by a script no test names (one a test may run through PATH), in turn:
-a test names a script when it names one that names it, the changed script included.
-So an analyzer source change runs test_analyzer_docs.py, test_checks_needed.py and
-test_license_copies.py, not the whole suite.
+--bin-tests FILE also writes to FILE, which must be new or empty, what the full
+check hands pytest for bin-tests, one argument a line: the bin test files that
+reach a changed path, sorted, or bin/tests, the whole suite. FILE is empty when
+no path needs bin-tests. A test reaches a path when one of its joins does, or
+when it names a script that reaches it, in turn; past that first step only a
+join that names the script itself counts, since a test that joins all of bin/ is
+no test of each script in it. A path that is an input of rust, skills or routes
+also picks bin/tests/test_checks_needed.py, whose table of this tree follows the
+references those checks read. The whole suite runs when nothing changed, when
+a changed path lies in bin/ or ops/ or is .gitattributes, and when a path is
+reached by a file in bin/tests that isn't a test_*.py file (a helper any test may
+import) or by a script no test names (one a test may run through PATH), in turn: a
+test names a script when it names one that names it, the changed script included.
+So an analyzer source change runs test_analyzer_docs.py, test_checks_needed.py
+and test_license_copies.py, not the whole suite.
 bin/tests/test_checks_needed_selection.py holds the rules to a search of every chain
 on random graphs.
 
@@ -517,6 +518,15 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    out = None if args.bin_tests is None else Path(args.bin_tests)
+    if out is not None and out.is_file() and out.stat().st_size:
+        print(
+            f"checks-needed: --bin-tests {out} holds text already, and --bin-tests"
+            " writes its answer there; give it a new or empty file (to ask about"
+            " a path, use --why PATH)",
+            file=sys.stderr,
+        )
+        return 2
     root = Path(args.tree)
     if not root.is_dir():
         print(
@@ -617,9 +627,9 @@ def main(argv: list[str]) -> int:
             print(f"{name} (nothing differs from the base)")
         elif first := next((path for path in changed if inputs.needs(path)), None):
             print(f"{name} {first}")
-    if args.bin_tests is not None:
+    if out is not None:
         selection = select_bin_tests(checks, changed)
-        Path(args.bin_tests).write_text("".join(f"{arg}\n" for arg in selection))
+        out.write_text("".join(f"{arg}\n" for arg in selection))
     return 0
 
 

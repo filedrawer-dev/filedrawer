@@ -311,6 +311,7 @@ def selected(tree: Path, *paths: str, env: dict | None = None) -> list[str]:
     """The pytest arguments bin/checks-needed --bin-tests picks for a change to
     `paths` in `tree`: the bin test files to run, or bin/tests for all of them."""
     out = tree.parent / "bin-tests"
+    out.unlink(missing_ok=True)
     done = subprocess.run(
         [str(tree / "bin/checks-needed"), "--bin-tests", str(out), str(tree)],
         input="\0".join(paths),

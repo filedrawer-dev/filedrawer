@@ -94,6 +94,7 @@ def selected(tmp_path: Path, *paths: str) -> list[str]:
     """The bin test files bin/checks-needed --bin-tests picks for a change to `paths`,
     or bin/tests for all of them."""
     out = tmp_path / "bin-tests"
+    out.unlink(missing_ok=True)
     done = subprocess.run(
         [str(SCRIPT), "--bin-tests", str(out), str(REPO)],
         input="\0".join(paths),
@@ -208,3 +209,35 @@ def test_help_says_what_it_does():
     assert done.returncode == 0
     assert "agent-pre-commit" in done.stdout
     assert "bin/checks-needed --why PATH" in done.stdout
+
+
+def test_bin_tests_refuses_to_write_over_a_file_that_holds_text(tmp_path):
+    # FILE is where the answer goes, not the path asked about: `--bin-tests
+    # docs/design.md` once cut that file down to one line.
+    kept = tmp_path / "design.md"
+    kept.write_text("# A design\n")
+    done = subprocess.run(
+        [str(SCRIPT), "--bin-tests", str(kept), str(REPO)],
+        input="bin/lychee",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2
+    assert str(kept) in done.stderr
+    assert "--why" in done.stderr, "it points to the way to ask about a path"
+    assert kept.read_text() == "# A design\n"
+
+
+def test_bin_tests_writes_into_an_empty_file(tmp_path):
+    out = tmp_path / "bin-tests"
+    out.touch()
+    done = subprocess.run(
+        [str(SCRIPT), "--bin-tests", str(out), str(REPO)],
+        input="bin/lychee",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert out.read_text() == "bin/tests\n"
