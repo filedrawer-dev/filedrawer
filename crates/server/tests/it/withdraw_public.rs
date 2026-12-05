@@ -80,6 +80,12 @@ async fn a_withdrawn_version_leaves_a_notice_and_drops_out_of_search() {
     let notice = app.get(&format!("/e/{id}")).await;
     assert_eq!(notice.status, StatusCode::OK, "{}", notice.body);
     assert_eq!(field(&notice.body, "status"), Some("withdrawn"));
+    // A notice has no link preview, so a client that asks for nothing gets it bare
+    // too, not inside the document a public entry's text comes in (previews.rs).
+    let unasked = axum::http::Request::get(format!("/e/{id}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    assert_eq!(app.send(unasked).await.body, notice.body);
     assert!(
         field(&notice.body, "withdrawn").is_some(),
         "{}",

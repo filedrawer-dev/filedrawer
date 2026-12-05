@@ -1,0 +1,412 @@
+//! Seam: the router, for what a client that is neither a browser nor the skills
+//! gets from `/`, `/search`, `/e/<id>` and `/series/<id>`: the plain text inside an
+//! HTML document whose head holds the tags link previews read (design.md, Agent
+//! interface; #187).
+
+use crate::common;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use common::series::{citing, create};
+use common::{Reply, TestApp, entry, id_in, test_app};
+
+/// The request headers each preview fetcher is documented, or seen in its source, to
+/// send; none sends `Sec-Fetch-Dest` (#187's sources).
+const FETCHERS: &[(&str, &[(&str, &str)])] = &[
+    ("no headers at all", &[]),
+    ("WhatsApp", &[("user-agent", "WhatsApp/2.23.20.0 A")]),
+    ("Signal", &[("user-agent", "WhatsApp/2")]),
+    (
+        "Signal Desktop",
+        &[
+            ("user-agent", "WhatsApp/2"),
+            ("accept", "text/html,application/xhtml+xml"),
+        ],
+    ),
+    (
+        "Discord",
+        &[(
+            "user-agent",
+            "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+        )],
+    ),
+    (
+        "Slack",
+        &[
+            (
+                "user-agent",
+                "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+            ),
+            ("range", "bytes=0-32768"),
+        ],
+    ),
+    ("X", &[("user-agent", "Twitterbot/1.0")]),
+    (
+        "Facebook",
+        &[
+            (
+                "user-agent",
+                "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+            ),
+            ("range", "bytes=0-524288"),
+        ],
+    ),
+    (
+        "Mastodon",
+        &[
+            (
+                "user-agent",
+                "Mastodon/4.5.0 (http.rb/5.3.1; +https://example.social/) Bot",
+            ),
+            ("accept", "text/html"),
+        ],
+    ),
+    (
+        "Bluesky",
+        &[(
+            "user-agent",
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app) Chrome/100.0.0.0 Safari/537.36",
+        )],
+    ),
+    ("curl", &[("user-agent", "curl/8.14.1"), ("accept", "*/*")]),
+];
+
+fn request(path: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut request = Request::get(path);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    request.body(Body::empty()).unwrap()
+}
+
+fn header<'a>(reply: &'a Reply, name: &str) -> &'a str {
+    reply
+        .headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+}
+
+/// The document's head and the text inside its `<pre><code>`, entities undone.
+fn parts(reply: &Reply) -> (&str, String) {
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(
+        header(reply, "content-type").starts_with("text/html"),
+        "{reply:?}"
+    );
+    let (head, rest) = reply
+        .body
+        .split_once("</head><body><pre><code>")
+        .unwrap_or_else(|| panic!("no head before the text:\n{}", reply.body));
+    let text = rest
+        .strip_suffix("</code></pre>")
+        .unwrap_or_else(|| panic!("the document doesn't end with its text:\n{}", reply.body));
+    let text = text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    (head, text)
+}
+
+/// The `content` of the head's one tag for `property`, as written.
+fn tag<'a>(head: &'a str, property: &str) -> &'a str {
+    let open = format!("<meta property=\"{property}\" content=\"");
+    let mut found = head.split(open.as_str());
+    found.next();
+    let value = found
+        .next()
+        .unwrap_or_else(|| panic!("no {property} in the head:\n{head}"));
+    assert!(
+        found.next().is_none(),
+        "{property} twice in the head:\n{head}"
+    );
+    value.split_once("\">").unwrap().0
+}
+
+async fn series_with_an_entry(app: &TestApp) -> String {
+    let (series, _) = create(app, &app.token).await;
+    let held = app
+        .post("/entries", citing("First", &format!("{series}@1"), ""))
+        .await;
+    let id = id_in(&held.body);
+    app.post(&format!("/e/{id}/publish"), "").await;
+    series
+}
+
+#[tokio::test]
+async fn every_fetchers_request_gets_a_document_with_the_tags_in_its_head() {
+    let app = test_app().await;
+    let id = app.submit(&entry("A steering result", "")).await;
+    let series = series_with_an_entry(&app).await;
+    let paths = [
+        "/".to_string(),
+        "/search".to_string(),
+        "/search?q=steering".to_string(),
+        format!("/e/{id}"),
+        format!("/series/{series}"),
+    ];
+    for path in &paths {
+        let text = app.get(path).await;
+        assert!(
+            header(&text, "content-type").starts_with("text/plain"),
+            "{path}: {text:?}"
+        );
+        for (fetcher, headers) in FETCHERS {
+            let reply = app.send(request(path, headers)).await;
+            let (head, body) = parts(&reply);
+            assert_eq!(body, text.body, "{fetcher} {path}: the text agents get");
+            assert!(
+                head.starts_with("<!doctype html>"),
+                "{fetcher} {path}: {head}"
+            );
+            assert!(!tag(head, "og:title").is_empty(), "{fetcher} {path}");
+            assert!(!tag(head, "og:description").is_empty(), "{fetcher} {path}");
+            assert!(
+                tag(head, "og:url").starts_with(common::PUBLIC_URL),
+                "{fetcher} {path}: {head}"
+            );
+            assert!(
+                header(&reply, "content-security-policy").contains("default-src 'none'"),
+                "{fetcher} {path}: {reply:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_entrys_tags_are_its_cards_lines_behind_the_servers_labels() {
+    let app = test_app().await;
+    let id = app.submit(&entry("A steering result", "")).await;
+    let reply = app.send(request(&format!("/e/{id}"), &[])).await;
+    let (head, _) = parts(&reply);
+    assert_eq!(tag(head, "og:title"), "null · title: A steering result");
+    // The card is indented in the plain text, under `card:`.
+    let text = app.get(&format!("/e/{id}")).await.body;
+    let result = text
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("  ")
+                .filter(|line| line.starts_with("result: "))
+        })
+        .unwrap_or_else(|| panic!("no result line in the card:\n{text}"));
+    assert!(result.contains("interval includes 0"), "{result}");
+    assert_eq!(tag(head, "og:description"), result);
+    assert_eq!(
+        tag(head, "og:url"),
+        format!("{}/e/{id}", common::PUBLIC_URL)
+    );
+    assert!(
+        head.contains(&format!("<title>Entry {id} · null · File Drawer</title>")),
+        "{head}"
+    );
+    assert!(
+        head.contains("<meta name=\"theme-color\" content=\"#c4453a\">"),
+        "{head}"
+    );
+}
+
+#[tokio::test]
+async fn a_seriess_title_follows_the_servers_label_and_the_home_page_gives_the_pitch() {
+    let app = test_app().await;
+    let series = series_with_an_entry(&app).await;
+    let reply = app.send(request(&format!("/series/{series}"), &[])).await;
+    let (head, _) = parts(&reply);
+    assert_eq!(
+        tag(head, "og:title"),
+        format!("series {series} · title: Layer sweep")
+    );
+    assert_eq!(tag(head, "og:description"), "entries: 1");
+    assert_eq!(
+        tag(head, "og:url"),
+        format!("{}/series/{series}", common::PUBLIC_URL)
+    );
+
+    let (unread, _) = create(&app, &app.token).await;
+    let reply = app.send(request(&format!("/series/{unread}"), &[])).await;
+    let (head, _) = parts(&reply);
+    assert_eq!(
+        tag(head, "og:title"),
+        format!("series {unread}"),
+        "a title nobody may read yet stays out"
+    );
+
+    for path in ["/", "/search?q=steering"] {
+        let reply = app.send(request(path, &[])).await;
+        let (head, _) = parts(&reply);
+        assert_eq!(tag(head, "og:title"), "File Drawer", "{path}");
+        assert!(
+            tag(head, "og:description")
+                .starts_with("AI safety results that won&#39;t become papers"),
+            "{path}: {head}"
+        );
+        assert!(
+            !head.contains("steering"),
+            "{path}: the query stays out: {head}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_entrys_text_can_forge_no_tag_and_run_no_script() {
+    let app = test_app().await;
+    let forged = "</code></pre></body><head><meta property=\"og:title\" content=\"FORGED\"><script>alert(1)</script> a < b && c > d &amp;";
+    let source = entry("Say \"hi\" to <b> & 'co'", "").replace("not recorded", forged);
+    let id = app.submit(&source).await;
+    let reply = app.send(request(&format!("/e/{id}"), &[])).await;
+    let (head, body) = parts(&reply);
+    assert_eq!(
+        tag(head, "og:title"),
+        "null · title: Say &#34;hi&#34; to &#60;b&#62; &#38; &#39;co&#39;"
+    );
+    assert_eq!(
+        reply.body.matches("<meta property=\"og:title\"").count(),
+        1,
+        "{}",
+        reply.body
+    );
+    assert!(!reply.body.contains("<script"), "{}", reply.body);
+    assert_eq!(reply.body.matches("</code>").count(), 1, "{}", reply.body);
+    assert!(body.contains(forged), "the text itself is whole: {body}");
+    let text = app.get(&format!("/e/{id}.txt")).await;
+    assert_eq!(body, text.body);
+}
+
+#[tokio::test]
+async fn the_skills_a_token_and_an_accept_of_plain_text_keep_the_plain_text() {
+    let app = test_app().await;
+    let id = app.submit(&entry("A steering result", "")).await;
+    let path = format!("/e/{id}");
+    let bearer = format!("Bearer {}", app.token);
+    let asks: &[(&str, &[(&str, &str)])] = &[
+        (
+            "the skills' User-Agent",
+            &[(
+                "user-agent",
+                "filedrawer-skill (claude-code; claude-fable-5)",
+            )],
+        ),
+        (
+            "the skills' header",
+            &[("x-filedrawer-skill", "filedrawer-search/20")],
+        ),
+        ("a token", &[("authorization", bearer.as_str())]),
+        ("Accept: text/plain", &[("accept", "text/plain")]),
+        (
+            "text/plain among others",
+            &[("accept", "text/plain;q=0.9, */*;q=0.1")],
+        ),
+    ];
+    let expected = app.get(&format!("{path}.txt")).await.body;
+    for (who, headers) in asks {
+        for path in [path.as_str(), "/", "/search"] {
+            let reply = app.send(request(path, headers)).await;
+            assert!(
+                header(&reply, "content-type").starts_with("text/plain"),
+                "{who} {path}: {reply:?}"
+            );
+        }
+        let reply = app.send(request(&path, headers)).await;
+        assert_eq!(reply.body, expected, "{who}");
+    }
+
+    let refused = app
+        .send(request(&path, &[("accept", "text/plain;q=0")]))
+        .await;
+    assert!(
+        header(&refused, "content-type").starts_with("text/html"),
+        "an Accept that refuses text/plain doesn't ask for it: {refused:?}"
+    );
+    let txt = app.send(request(&format!("{path}.txt"), &[])).await;
+    assert!(
+        header(&txt, "content-type").starts_with("text/plain"),
+        "{txt:?}"
+    );
+    for accept in ["application/json", "application/json, text/plain, */*"] {
+        let json = app.send(request(&path, &[("accept", accept)])).await;
+        assert!(
+            header(&json, "content-type").starts_with("application/json"),
+            "{accept}: {json:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn only_a_get_of_a_route_with_a_preview_answers_with_the_document() {
+    let app = test_app().await;
+    let head = Request::head("/").body(Body::empty()).unwrap();
+    let head = app.send(head).await;
+    assert!(
+        header(&head, "content-type").starts_with("text/plain"),
+        "a HEAD has no text to put in a document: {head:?}"
+    );
+    for path in [
+        "/e/nosuchentry",
+        "/series/s-nosuchone",
+        "/search?outcome=bogus",
+    ] {
+        let reply = app.send(request(path, &[])).await;
+        assert!(reply.status.is_client_error(), "{path}: {reply:?}");
+        assert!(
+            header(&reply, "content-type").starts_with("text/plain"),
+            "{path}: {reply:?}"
+        );
+    }
+    for path in ["/tags", "/cards.txt", "/skill.md"] {
+        let reply = app.send(request(path, &[])).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert!(
+            !header(&reply, "content-type").starts_with("text/html"),
+            "{path}: {reply:?}"
+        );
+    }
+    let posted = app.post("/entries", entry("Another result", "")).await;
+    assert!(
+        header(&posted, "content-type").starts_with("text/plain"),
+        "{posted:?}"
+    );
+}
+
+#[tokio::test]
+async fn every_answer_varies_on_the_user_agent_too() {
+    let app = test_app().await;
+    for reply in [app.get("/").await, app.send(request("/", &[])).await] {
+        let vary = header(&reply, "vary").to_ascii_lowercase();
+        for name in ["sec-fetch-dest", "accept", "user-agent"] {
+            assert!(vary.contains(name), "{vary:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_accent_color_is_the_one_the_stylesheet_stamps_the_outcome_in() {
+    let app = test_app().await;
+    let css = std::fs::read_to_string(common::crate_path("static/site.css")).unwrap();
+    for (outcome, token) in [
+        ("no_effect", "--stamp"),
+        ("inconclusive", "--inc"),
+        ("effect", "--eff"),
+        ("mixed", "--dim"),
+    ] {
+        let source = entry("A steering result", "")
+            .replace("outcome: no_effect", &format!("outcome: {outcome}"));
+        let id = app.submit(&source).await;
+        let reply = app.send(request(&format!("/e/{id}"), &[])).await;
+        let (head, _) = parts(&reply);
+        let color = head
+            .split_once("<meta name=\"theme-color\" content=\"")
+            .unwrap_or_else(|| panic!("{outcome}: no theme-color: {head}"))
+            .1
+            .split_once('"')
+            .unwrap()
+            .0;
+        // The light tokens come first in the stylesheet, the dark ones after.
+        let light = css
+            .split_once(&format!("{token}: "))
+            .unwrap_or_else(|| panic!("site.css has no {token}"))
+            .1
+            .split_once(';')
+            .unwrap()
+            .0;
+        assert_eq!(color, light, "{outcome}");
+    }
+}

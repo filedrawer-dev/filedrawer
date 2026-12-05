@@ -78,7 +78,8 @@ The field test's entries and logs are in `field-test/`, git-excluded and local o
   `CODING_STANDARDS.md` holds the rules the review applies.
 - `crates/server/templates`: the HTML pages, askama templates.
   A template can't reach a field from inside a macro call, so `matches!(file.state, ...)` fails to compile; give the type a method instead.
-  The server sends a page only to a request with `Sec-Fetch-Dest: document` (design.md, Agent interface): `curl -H 'Sec-Fetch-Dest: document' URL` gets the HTML, and a curl without it, `Accept: text/html` or not, gets the text agents read.
+  The server sends a page only to a request with `Sec-Fetch-Dest: document` (design.md, Agent interface): `curl -H 'Sec-Fetch-Dest: document' URL` gets the HTML, and `curl -H 'Accept: text/plain' URL` the text agents read.
+  A curl with neither gets, from `/`, `/search`, `/e/<id>` and `/series/<id>`, that text inside a small HTML document whose head holds the tags link previews read (`crates/server/src/preview.rs`, #187).
 - `crates/server/legal`: the text of `/terms` and `/privacy`, one markdown file each, which a browser gets rendered and an agent gets as it is.
 - `crates/server/static`: the pages' one stylesheet, the home page's one script (its copy button), and the Courier Prime fonts, with their license, compiled into the binary.
   Colors are tokens on `:root`, light by default and dark under `prefers-color-scheme: dark`; a change of look changes the tokens, not the rules.

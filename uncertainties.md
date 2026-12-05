@@ -1595,3 +1595,46 @@ An agent chose this on 2026-11-23, with the owner's decision that a stale debug 
 - Chosen: the first.
   A dependency moved in `Cargo.lock` changes what the binary does as surely as a source edit.
 - Against: a `Cargo.lock` change for the server alone, as a Dependabot bump, makes a debug entry-check refuse until it is rebuilt, though the rebuild changes nothing it does; and the root `Cargo.toml` and `.cargo/config.toml` can change a build without a refusal.
+
+#### Link previews: who still gets the bare plain text
+
+An agent chose this on 2026-12-05, within the owner's decision that a client that is no browser gets the plain text inside an HTML document (design.md, Agent interface; #187).
+
+- Options: only the skills and requests with a token keep `text/plain`; or also any request whose `Accept` names `text/plain`; or also any request whose `Accept` lacks `text/html`.
+- Chosen: the second, with `X-Filedrawer-Skill` counting as the skills beside their User-Agent.
+  Any agent can then ask for the text by name, as `ops/usability-run` and `ops/remove-entries` already did, and `*/*` doesn't count, since curl and most fetchers send it.
+- Against: an agent has to know to ask.
+  A client whose `Accept` names `application/json` first, as axios's default does, still gets JSON, so a preview fetcher built on it shows nothing.
+
+#### Link previews: what the tags hold beyond an entry's title and result
+
+An agent chose these on 2026-12-05; the owner chose the entry's two lines and the card's labels.
+
+- Options, for a series: its ID alone; or its ID and its title after the label `title: `, on one line and cut to 200 characters, though a series has no card.
+  Chosen: the second, only for a title anyone may read.
+  Against: it is the one place the label comes from the server and not the analyzer.
+- Options, for `/search`: the archive's name and sentence; or the query too.
+  Chosen: the first, so a crafted link puts no words of its own in a chat under the site's name.
+  Against: a pasted search shows nothing about what it searches for but its URL.
+- Options, for Slack's two fields (`twitter:label1`, `twitter:data1`), which #187 first planned as outcome and models: add them; or leave them out.
+  Chosen: left out.
+  The label would sit in one tag and the models, which the author wrote, in another, against the card's rule, and the outcome is already in the title.
+  Against: Slack's preview is plainer than it could be.
+- Options, for the pages browsers get: add the same tags; or wait.
+  Chosen: wait for the paste test (#187), since no fetcher is known to send `Sec-Fetch-Dest: document` and so to get those pages.
+  Against: if iMessage's fetcher does send it, its previews show only the page's `<title>` until the tags are added.
+- Options, for the document's `<title>`: the entry's title; or only the server's words, `Entry <id> · <outcome> · File Drawer`.
+  Chosen: the server's words, as the owner decided for a page's `<title>` on 2026-11-07.
+  Against: a tool that shows only `<title>` says nothing of what the entry found.
+- Options, for Discord's accent bar: no `theme-color`; or the color the stylesheet stamps the entry's outcome in, in light mode.
+  Chosen: the stamp's color.
+  Against: the colors live in `pages.rs` as well as `site.css`, held equal by a test.
+- Options, for errors, a HEAD, and the notices for withdrawn and removed entries: the document too; or plain text as before.
+  Chosen: plain text, since none has a preview worth showing and a HEAD has no text to wrap.
+  Against: a pasted link to a withdrawn entry shows no preview, and a HEAD reports `text/plain` where the GET answers `text/html`.
+- Options, for `Vary`: leave `Sec-Fetch-Dest, Accept`; or add `User-Agent`, which now picks the skills' plain text.
+  Chosen: add it.
+  Against: `X-Filedrawer-Skill` and `Authorization` also pick the form and aren't named, which `Cache-Control: private` covers; and a cache keyed on `User-Agent` keeps one copy for each.
+- Options, for `/staging/headers`: also count the clients given the document; or leave "given a page" meaning a browser's page.
+  Chosen: left, since the paste test reads each client's headers there, which don't change.
+  Against: a fetcher that got the document reads as "0 given a page".

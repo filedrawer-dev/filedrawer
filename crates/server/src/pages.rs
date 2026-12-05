@@ -29,23 +29,37 @@ pub fn page(status: StatusCode, template: &impl Template) -> Response {
     }
 }
 
-/// The outcome stamped on a card: its word, and the class that colors it.
+/// The outcome stamped on a card: its word, the class that colors it on a page, and
+/// that color as `#RRGGBB`, the stylesheet's in light mode, for a link preview's
+/// accent (`preview.rs`).
 #[derive(Debug, Clone, Copy)]
 pub struct Stamp {
     pub word: &'static str,
     pub class: &'static str,
+    pub color: &'static str,
 }
 
 impl Stamp {
+    /// `site.css`'s `--dim`, which stamps a mixed outcome and one the server doesn't
+    /// recognize.
+    const DIM: &'static str = "#6c675e";
+
     pub fn of(outcome: &Choice<Outcome>) -> Stamp {
         match outcome.known() {
             Some(outcome) => Stamp {
                 word: outcome.card_word(),
                 class: outcome.card_word(),
+                color: match outcome {
+                    Outcome::NoEffect => "#c4453a",
+                    Outcome::Inconclusive => "#8a6d1d",
+                    Outcome::Effect => "#2f5f8a",
+                    Outcome::Mixed => Stamp::DIM,
+                },
             },
             None => Stamp {
                 word: "unrecognized",
                 class: "unknown",
+                color: Stamp::DIM,
             },
         }
     }

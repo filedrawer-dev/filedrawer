@@ -1,0 +1,4 @@
+# The escaper of text inside an element (crate::preview::TextNode), beside askama's own.
+[[escaper]]
+path = "crate::preview::TextNode"
+extensions = ["pretext"]

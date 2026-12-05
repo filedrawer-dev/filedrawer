@@ -40,6 +40,7 @@ pub mod outbound;
 pub mod page_reads;
 mod pages;
 pub mod passwords;
+mod preview;
 mod provenance;
 mod queue;
 pub mod reads;

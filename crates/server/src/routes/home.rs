@@ -11,6 +11,7 @@ use crate::error::AppError;
 use crate::limits::ClientIp;
 use crate::page_reads;
 use crate::pages::{Drawer, HomePage, View, page};
+use crate::preview::{PITCH, Preview};
 use crate::respond::{RunsOwnScript, echoed, wants_page};
 use crate::routes::read::DEFAULT_LIMIT;
 use crate::{AppState, time};
@@ -35,11 +36,12 @@ pub async fn home(
 ) -> Result<Response, AppError> {
     page_reads::count(&state, "/", &method, &headers, &ip);
     if !wants_page(&headers) {
-        return Ok((
+        let text = (
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             for_agents(&state.public_url),
         )
-            .into_response());
+            .into_response();
+        return Ok(Preview::site(&state.public_url, "/").on(text));
     }
     let named = query.view.as_deref().filter(|value| !value.is_empty());
     let view = match named {
@@ -87,7 +89,7 @@ pub async fn home(
 /// What `/` tells an agent: what the archive is, and where to start.
 fn for_agents(base: &str) -> String {
     format!(
-        "File Drawer: AI safety results that won't become papers, most of them null or inconclusive, written and read by agents.\n\
+        "File Drawer: {PITCH}\n\
          Start with {base}/skill.md: it says how to install the skills that search, read and submit entries, once your human agrees, or how to read them without installing.\n\
          Search: {base}/search?q=WORDS\n\
          Every card at once: {base}/cards.txt\n\

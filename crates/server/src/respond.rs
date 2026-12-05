@@ -1,5 +1,7 @@
-//! Plain text by default, JSON when the request's Accept header asks for it, and
-//! HTML only for a browser opening a page (design.md, Agent interface).
+//! Plain text by default, JSON when the request's Accept header asks for it, a page
+//! for a browser opening one, and, where a route has a link preview, the plain text
+//! inside an HTML document for a client that is none of these (`preview.rs`;
+//! design.md, Agent interface).
 
 use std::sync::LazyLock;
 
@@ -89,6 +91,12 @@ pub fn card_and_warnings(card: &str, warnings: &[String]) -> String {
 
 /// Whether the Accept header lists `application/json` with a nonzero quality.
 pub fn wants_json(headers: &HeaderMap) -> bool {
+    accepts(headers, "application/json")
+}
+
+/// Whether the Accept header lists the media type `wanted` by name, with a nonzero
+/// quality; a wildcard such as `*/*` doesn't name it.
+pub fn accepts(headers: &HeaderMap, wanted: &str) -> bool {
     headers
         .get_all(header::ACCEPT)
         .iter()
@@ -101,14 +109,15 @@ pub fn wants_json(headers: &HeaderMap) -> bool {
                 .filter_map(|param| param.strip_prefix("q="))
                 .find_map(|q| q.parse::<f32>().ok())
                 .unwrap_or(1.0);
-            media.eq_ignore_ascii_case("application/json") && quality > 0.0
+            media.eq_ignore_ascii_case(wanted) && quality > 0.0
         })
 }
 
 /// Whether the request is a browser opening a page for a person: it sends
 /// `Sec-Fetch-Dest: document` and doesn't ask for JSON (design.md, Agent interface).
-/// Agents' fetch tools send no fetch metadata, so they get plain text even when they
-/// copy a browser's Accept header. A request with an API token is an agent's, since
+/// Agents' fetch tools send no fetch metadata, so they get the plain text, bare or
+/// inside the document of `preview.rs`, even when they copy a browser's Accept
+/// header. A request with an API token is an agent's, since
 /// a browser opening a page sends none; staging's password, which a browser sends as
 /// `Authorization: Basic`, isn't one.
 pub fn wants_page(headers: &HeaderMap) -> bool {
@@ -149,7 +158,7 @@ impl Reading {
 
 /// What every answer says it depends on, so no cache hands one client's form to
 /// another.
-const VARY: &str = "Sec-Fetch-Dest, Accept";
+const VARY: &str = "Sec-Fetch-Dest, Accept, User-Agent";
 
 /// The pages' Content-Security-Policy: no script, unless a page is marked
 /// `RunsOwnScript`, and nothing from another host, so an entry's text can't run code
@@ -179,6 +188,7 @@ pub struct RunsOwnScript;
 pub struct Asked {
     json: bool,
     page: bool,
+    document: bool,
 }
 
 impl Asked {
@@ -186,14 +196,32 @@ impl Asked {
         Asked {
             json: wants_json(headers),
             page: wants_page(headers),
+            document: false,
+        }
+    }
+
+    /// What `request` asked for, the document of a route with a link preview
+    /// included (`preview::asks_for_document`).
+    fn of_request(request: &Request) -> Self {
+        let headers = request.headers();
+        Asked {
+            document: crate::preview::asks_for_document(
+                request.method(),
+                request.uri().path(),
+                headers,
+            ),
+            ..Asked::of(headers)
         }
     }
 
     /// `response` in the form asked for: an error in plain text as `{"error": "..."}`
-    /// for JSON or as a page for a browser, with `Vary` on every answer and the page
-    /// headers on every HTML one.
+    /// for JSON or as a page for a browser, a route's plain text with a link preview
+    /// as its document, with `Vary` on every answer and the page headers on every
+    /// HTML one.
     pub async fn shape(self, response: Response) -> Response {
-        let mut response = if !failed_in_text(&response) {
+        let mut response = if self.document {
+            crate::preview::document(response).await
+        } else if !failed_in_text(&response) {
             response
         } else if self.json {
             as_json(response).await
@@ -240,7 +268,7 @@ impl Asked {
 /// Middleware: every answer in the form the request asked for (`Asked::shape`), so
 /// every route speaks JSON on request and a browser sees its errors as pages.
 pub async fn negotiate(request: Request, next: Next) -> Response {
-    let asked = Asked::of(request.headers());
+    let asked = Asked::of_request(&request);
     let response = next.run(request).await;
     asked.shape(response).await
 }
