@@ -1,0 +1,4 @@
+[lint]
+# W605: an invalid escape such as "\;" only warns today (Python 3.12 says it will
+# be a SyntaxError later), and the warning can hide a "\d" meant as "\\d".
+extend-select = ["W605"]

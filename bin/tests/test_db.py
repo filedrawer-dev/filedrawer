@@ -47,7 +47,7 @@ def test_sql_on_the_line_reaches_sqlite3_quoted(fake_host, ops_dir):
     assert fake_host.calls() == [
         "runuser -u filedrawer -- sqlite3 "
         "file:/srv/filedrawer/staging/data/filedrawer.db\\?mode=ro "
-        "-header SELECT\\ 1\; "
+        r"-header SELECT\ 1\; "
     ]
 
 
