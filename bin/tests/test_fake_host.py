@@ -7,11 +7,13 @@ import subprocess
 import pytest
 
 
-def call(fake_host, *argv, stdin=""):
+def call(fake_host, *argv, stdin="", mode="batch"):
+    """Runs argv against the fakes; an ssh call is marked as ops/lib/vps-ssh marks
+    it, with `mode`."""
     return subprocess.run(
         list(argv),
         input=stdin,
-        env=fake_host.env,
+        env={**fake_host.env, "VPS_SSH_WRAPPED": mode},
         capture_output=True,
         text=True,
         check=False,
@@ -153,3 +155,17 @@ def test_a_fake_reached_by_a_relative_path_entry_still_logs(fake_host, tmp_path)
     env = {**fake_host.env, "PATH": f"bin{os.pathsep}{os.environ['PATH']}"}
     subprocess.run(["getent", "hosts", "x"], cwd=fake_host.root, env=env, check=True)
     assert fake_host.calls("getent") == ["hosts x"]
+
+
+def test_an_ssh_call_that_skipped_the_wrapper_is_refused(fake_host):
+    result = call(fake_host, "ssh", "root@h", "uptime", mode="")
+    assert result.returncode == 98
+    assert "ops/lib/vps-ssh" in result.stderr
+    assert fake_host.calls() == []
+
+
+def test_modes_lists_each_ssh_calls_wrapper_mode(fake_host):
+    call(fake_host, "ssh", "root@h", "true")
+    call(fake_host, "gh", "api", "x")
+    call(fake_host, "ssh", "root@h", "install", mode="no-keepalive")
+    assert fake_host.modes() == ["batch", "no-keepalive"]

@@ -147,7 +147,7 @@ JSON
   set_var VPS_HOST "$VPS_HOST"
   # The host key comes over the root login the preflight already trusts, never from a
   # scan that would trust whoever answers first.
-  host_key=$(ssh -o BatchMode=yes "root@$VPS_HOST" cat /etc/ssh/ssh_host_ed25519_key.pub < /dev/null | cut -d' ' -f1,2)
+  host_key=$("$VPS_SSH" "root@$VPS_HOST" cat /etc/ssh/ssh_host_ed25519_key.pub < /dev/null | cut -d' ' -f1,2)
   set_var VPS_KNOWN_HOSTS "$VPS_HOST $host_key"
   note "The next push to main deploys staging once CI passes."
   pause
@@ -389,7 +389,7 @@ admin_stage() {
   stage "Your admin account"
   say "The review queue at https://staging.filedrawer.dev/admin answers only the admin's"
   say "browser session."
-  if ! ssh -o BatchMode=yes "root@$VPS_HOST" "test -x /srv/filedrawer/staging/bin/filedrawer" < /dev/null; then
+  if ! "$VPS_SSH" "root@$VPS_HOST" "test -x /srv/filedrawer/staging/bin/filedrawer" < /dev/null; then
     not_deployed_yet admin "admin account"
     pause
     return 0

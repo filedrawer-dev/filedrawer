@@ -56,6 +56,7 @@ PRODUCTION=https://filedrawer.dev
 # The overrides are for tests.
 ops_dir="${FILEDRAWER_OPS_DIR:-$(dirname "$0")}"
 remote_dir="$(dirname "$0")/remote"
+vps_ssh="$(dirname "$0")/lib/vps-ssh"
 smoke="${FILEDRAWER_SMOKE_STAGING:-$(dirname "$0")/smoke-staging}"
 # Seconds between polls of CI, the most to wait for it, and the most to wait for a
 # run to appear on a tip just pushed.
@@ -292,7 +293,7 @@ grep -aqF "filedrawer-commit $target" "$binary" ||
   die "run $run's binary doesn't name $target as its commit; nothing changed"
 
 # The server, in one round.
-facts=$(ssh -o BatchMode=yes "root@$vps_host" "bash -s" < "$remote_dir/deploy-facts.sh") ||
+facts=$("$vps_ssh" "root@$vps_host" "bash -s" < "$remote_dir/deploy-facts.sh") ||
   die "ssh root@$vps_host failed"
 fact() { sed -n "s/^$1 //p" <<< "$facts" | sed -n 1p; }
 production=$(fact binary | sed -n 's/^filedrawer-commit //p')
@@ -366,7 +367,7 @@ for name in install backup; do
   if [[ "$(fact "$name")" != "$want" ]]; then
     say "Updating the server's $file to origin/main's."
     in_repo show "origin/main:ops/remote/$file" |
-      ssh -o BatchMode=yes "root@$vps_host" "install -o root -g root -m 0755 /dev/stdin /usr/local/sbin/$file" ||
+      "$vps_ssh" "root@$vps_host" "install -o root -g root -m 0755 /dev/stdin /usr/local/sbin/$file" ||
       die "couldn't update the server's $file; production's binary and database are as they were"
   fi
 done
@@ -376,11 +377,15 @@ hash=$(sha256sum "$binary" | cut -d' ' -f1)
 say "The install restarts the server, so a reader of an entry today (UTC) may count twice in Most read."
 say "Installing $target on production..."
 install_status=0
-ssh -o BatchMode=yes "root@$vps_host" \
+# No keepalive: were this end to give up while the link is down, the server would
+# end the session once it came back, and the install would die mid-way at its next
+# line of output.
+"$vps_ssh" --no-keepalive "root@$vps_host" \
   "/usr/local/sbin/filedrawer-install production $hash --expect-schema $schema" < "$binary" ||
   install_status=$?
 case "$install_status" in
   0 | 3) ;;
+  255) die "lost the connection to the server during the install, which may still finish there: production runs the new binary or the old one. Rerun this script once ssh works; its install waits for this one's lock" ;;
   *) die "filedrawer-install production failed; what it said is above" ;;
 esac
 outbound_warning="deployed $target, but the install's outbound probe ended in a warning (above): production's server can't reach some host it calls, or the probe couldn't tell why"

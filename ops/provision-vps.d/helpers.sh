@@ -7,7 +7,7 @@
 # settings given in its environment.
 remote() {
   local script="$1"; shift
-  ssh -o BatchMode=yes "root@$VPS_HOST" "$(remote_command "$@")" < "$REMOTE/$script"
+  "$VPS_SSH" "root@$VPS_HOST" "$(remote_command "$@")" < "$REMOTE/$script"
 }
 
 # remote_with_secret SCRIPT NAME SECRET [ENV=VALUE...]: like remote, but SECRET goes
@@ -16,7 +16,7 @@ remote() {
 remote_with_secret() {
   local script="$1" name="$2" secret="$3"; shift 3
   { printf '%s\n' "$secret"; cat "$REMOTE/$script"; } \
-    | ssh -o BatchMode=yes "root@$VPS_HOST" "IFS= read -r $name; export $name; $(remote_command "$@")"
+    | "$VPS_SSH" "root@$VPS_HOST" "IFS= read -r $name; export $name; $(remote_command "$@")"
 }
 
 # remote_command [ENV=VALUE...]: the remote command line that runs a script read
@@ -51,7 +51,7 @@ ask_new_secret() {
 # wizard: read as "absent", it would ask for a secret the server holds.
 remote_has() {
   local status=0
-  ssh -o BatchMode=yes "root@$VPS_HOST" "test -f $1" < /dev/null || status=$?
+  "$VPS_SSH" "root@$VPS_HOST" "test -f $1" < /dev/null || status=$?
   case $status in
     0) return 0 ;;
     1) return 1 ;;
@@ -172,12 +172,12 @@ wait_to_resolve() {
 # /dev/null, not the answers to come.
 reach_server() {
   step "Checking that 'ssh root@$VPS_HOST' works without a password..."
-  if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "root@$VPS_HOST" \
+  if ! "$VPS_SSH" "root@$VPS_HOST" \
     'grep -E "^(ID|VERSION_ID)=" /etc/os-release' < /dev/null; then
     warn "ssh root@$VPS_HOST failed. Log in once by hand to accept the host key, then rerun."
     exit 1
   fi
-  VPS_IPV6=$(ssh -o BatchMode=yes "root@$VPS_HOST" \
+  VPS_IPV6=$("$VPS_SSH" "root@$VPS_HOST" \
     "ip -6 -o addr show scope global | awk '{print \$4}' | cut -d/ -f1 | awk 'NR == 1'" < /dev/null)
   note "IPv6: ${VPS_IPV6:-none found}"
 }
@@ -185,7 +185,7 @@ reach_server() {
 # install_on_server SCRIPT DIR: copies ops/remote/SCRIPT to DIR on the server, root's
 # and executable.
 install_on_server() {
-  ssh -o BatchMode=yes "root@$VPS_HOST" \
+  "$VPS_SSH" "root@$VPS_HOST" \
     "install -o root -g root -m 0755 /dev/stdin $2/$1" < "$REMOTE/$1"
 }
 
@@ -202,7 +202,7 @@ outbound_check() {
     SKIPPED+=("$env's outbound probe: couldn't install filedrawer-install; rerun")
     return 0
   fi
-  output=$(ssh -o BatchMode=yes "root@$VPS_HOST" \
+  output=$("$VPS_SSH" "root@$VPS_HOST" \
     "/usr/local/sbin/filedrawer-install check-outbound $env" < /dev/null 2>&1) || status=$?
   local line
   while IFS= read -r line; do

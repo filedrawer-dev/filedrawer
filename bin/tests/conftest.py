@@ -300,10 +300,12 @@ class FakeHost:
 
     Every call is a line in `log`: "ssh <remote command line>" (the words after the
     host), or "<tool> <args>" for the others. Each ssh call's stdin is kept, read
-    back with sent(n). A call answers from the latest rule that matches it, set with
-    answer() or run_locally(), or with no output and status 0; but an unmatched ssh
-    `test -f` or `test -x` answers 1, as a fresh server would, so a fixture that means
-    a file is there says so with a rule.
+    back with sent(n), and its ops/lib/vps-ssh mode, read back with modes(); an ssh
+    call that didn't come through the wrapper is refused with status 98. A call
+    answers from the latest rule that matches it, set with answer() or
+    run_locally(), or with no output and status 0; but an unmatched ssh `test -f` or
+    `test -x` answers 1, as a fresh server would, so a fixture that means a file is
+    there says so with a rule.
     gh keeps what `gh secret set NAME --env staging` is given in `secrets/NAME` and
     lists them for `gh secret list`, unless a rule answers first.
 
@@ -320,6 +322,7 @@ class FakeHost:
         self.secrets = root / "secrets"
         self.secrets.mkdir()
         (root / "sent").mkdir()
+        (root / "modes").mkdir()
         (root / "rules").mkdir()
         self._rules: dict[str, list[str]] = {tool: [] for tool in FAKED}
         for tool in FAKED:
@@ -373,6 +376,11 @@ class FakeHost:
     def sent(self, n: int) -> str:
         """The stdin of the nth ssh call, counting from 1."""
         return (self.root / "sent" / str(n)).read_text()
+
+    def modes(self) -> list[str]:
+        """The ops/lib/vps-ssh mode of each ssh call, in the order of calls()."""
+        count = len(list((self.root / "sent").iterdir()))
+        return [(self.root / "modes" / str(n)).read_text() for n in range(1, count + 1)]
 
     def _save_rules(self, tool: str) -> None:
         lines = reversed(self._rules[tool])

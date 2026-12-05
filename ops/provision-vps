@@ -44,6 +44,8 @@
 set -euo pipefail
 
 here="$(dirname "${BASH_SOURCE[0]}")"
+# Every ssh to the server goes through it (bin/tests/test_ssh_calls.py).
+VPS_SSH="$here/lib/vps-ssh"
 parts="$here/provision-vps.d"
 for part in library helpers staging production; do
   # shellcheck source=/dev/null

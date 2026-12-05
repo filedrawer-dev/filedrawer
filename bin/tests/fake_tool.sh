@@ -4,10 +4,11 @@
 # Each fake is a link to this file at ROOT/bin/TOOL. It's /bin/sh because a Python
 # fake cost 40 ms of CPU a call, about a fifth of bin/tests' CPU (#164).
 #
-# Notes the call in ROOT/log, keeps an ssh call's stdin in ROOT/sent/<n>, and
-# answers from the latest rule in ROOT/rules/TOOL.sh that matches, which FakeHost
-# writes as `case` statements that exit; an unmatched ssh `test -f` or `test -x`
-# answers 1, as a fresh server would.
+# Refuses an ssh call that didn't come through ops/lib/vps-ssh, with status 98.
+# Notes the call in ROOT/log, keeps an ssh call's stdin in ROOT/sent/<n> and its
+# wrapper mode in ROOT/modes/<n>, and answers from the latest rule in
+# ROOT/rules/TOOL.sh that matches, which FakeHost writes as `case` statements that
+# exit; an unmatched ssh `test -f` or `test -x` answers 1, as a fresh server would.
 #
 # $stdin holds what the call read, for a rule's `stdin`; dash drops any NUL in it,
 # which only that matching sees.
@@ -44,6 +45,10 @@ if [ "$tool" != ssh ]; then
 		stdin=${stdin%x}
 	fi
 fi
+if [ "$tool" = ssh ] && [ -z "${VPS_SSH_WRAPPED:-}" ]; then
+	echo "fake ssh: called without ops/lib/vps-ssh; the owner's scripts ssh through it" >&2
+	exit 98
+fi
 if [ "$tool" = ssh ]; then
 	# Skip the options, and the value of each one that takes one (ssh(1)), then the
 	# host: the words after it are the remote command line.
@@ -70,6 +75,7 @@ if [ "$tool" = ssh ]; then
 	# each.
 	while ! (set -C && : >"$root/sent/$n") 2>/dev/null; do n=$((n + 1)); done
 	sent="$root/sent/$n"
+	printf %s "$VPS_SSH_WRAPPED" >"$root/modes/$n"
 	cat >"$sent"
 	stdin=$(
 		cat "$sent"

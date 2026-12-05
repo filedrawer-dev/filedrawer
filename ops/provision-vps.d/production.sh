@@ -284,7 +284,7 @@ caddy_upgrades_stage() {
   unset CADDY_PING
   # Something new to test: a ping URL, or an address.
   if (( ! keep )) || [[ "$CADDY_ALERT_TO" != "$alert_before" ]]; then
-    ssh -o BatchMode=yes "root@$VPS_HOST" "/usr/local/sbin/caddy-upgrade-check --test-mail" < /dev/null ||
+    "$VPS_SSH" "root@$VPS_HOST" "/usr/local/sbin/caddy-upgrade-check --test-mail" < /dev/null ||
       warn "The test mail failed to send; what the server said is above."
     if ! confirm "Did a 'Caddy guard: a test' email reach $CADDY_ALERT_TO, and does the check show a ping?"; then
       warn "Check the address and the ping URL, then rerun: ops/provision-vps --ask-all caddy-upgrades"
@@ -323,7 +323,7 @@ reboots_stage() {
   fi
   if (( new || ASK_ALL )); then
     step "What it finds now (a dry run, which changes nothing):"
-    ssh -o BatchMode=yes "root@$VPS_HOST" "/usr/local/sbin/filedrawer-reboot-check --dry-run" < /dev/null ||
+    "$VPS_SSH" "root@$VPS_HOST" "/usr/local/sbin/filedrawer-reboot-check --dry-run" < /dev/null ||
       warn "The test mail failed to send; what the server said is above."
     if ! confirm "Did a 'Reboot check: a test' email arrive?"; then
       warn "It mails as the Caddy guard does: check with ops/provision-vps --ask-all caddy-upgrades"
@@ -372,7 +372,7 @@ production_check_stage() {
 production_account_stage() {
   stage "Your production account, its mail, and the uptime check"
   need_vps_host
-  if ! ssh -o BatchMode=yes "root@$VPS_HOST" "test -x /srv/filedrawer/production/bin/filedrawer" < /dev/null; then
+  if ! "$VPS_SSH" "root@$VPS_HOST" "test -x /srv/filedrawer/production/bin/filedrawer" < /dev/null; then
     warn "Production has no server yet. Once the first deploy (#42) puts it there, run:"
     warn "  ops/provision-vps production account"
     SKIPPED+=("production account: run 'ops/provision-vps production account' after the first deploy")

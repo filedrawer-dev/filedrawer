@@ -132,6 +132,10 @@ Entry text, series descriptions, feedback and screening notes are written by str
   Reason: the reader exits before `cmd` has written everything, `cmd` dies of SIGPIPE, and the pipeline fails though the reader found what it wanted; `ops/protect-skill-tags` read a secret that exists as missing that way in 11 of 400 runs (#39).
   Read the output whole instead: `out=$(cmd)`, then `grep -q PATTERN <<<"$out"`; `cmd | sed -n 1p` for the first line; `${var:0:300}` for a variable's first characters.
   `bin/tests/test_no_early_exit_readers.py` refuses the plain spellings, `| head` and `| grep -q`; its docstring lists what it misses, such as a reader inside a function the pipe calls.
+- A script in `ops/` reaches the VPS through `ops/lib/vps-ssh`, held in `vps_ssh` (`VPS_SSH` in the provision-vps stages), never a bare `ssh`, and sets each call's stdin.
+  Reason: a plain ssh whose connection died, as after a laptop suspend, left `ops/db`'s prompt frozen until TCP gave up many minutes later; the wrapper ends it within about 150 s (60 s with `--interactive`).
+  A call with no stdin reads the owner's terminal: in `ops/provision-vps` the host-key fetch once ate the answers meant for the prompts after it.
+  `bin/tests/test_ssh_calls.py` refuses a bare `ssh` and a call with no stdin, and conftest's fake ssh refuses any call that skipped the wrapper.
 
 ## GitHub workflows
 

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# The one way the owner's scripts in ops/ ssh to the VPS, which bin/tests holds them
+# to: it ends a call whose connection died, as after a laptop suspend, rather than
+# leaving a frozen terminal until TCP gives up many minutes later.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+usage: ops/lib/vps-ssh [--interactive | --no-keepalive] SSH_ARG...
+
+Runs ssh with SSH_ARG... after these options, which a caller's own -o can't
+override (ssh keeps an option's first value):
+
+  (default)       BatchMode, so it never prompts; ends a dead connection after
+                  about 150 s (5 unanswered probes, 30 s apart).
+  --interactive   a terminal (-t), and prompts allowed; ends a dead connection
+                  after about 60 s (4 probes, 15 s apart). For ops/db.
+  --no-keepalive  BatchMode, and no probes: waits out a dropped link as plain ssh
+                  does. For ops/deploy-production's install, which the server would
+                  cut mid-way if this end gave up while the link was down.
+
+Every mode gives up connecting after 10 s. A sleeping laptop sends no probes, and
+a live session answers the first one after it wakes, so the probes end only a
+connection that is already dead.
+USAGE
+}
+
+options=(-o ConnectTimeout=10)
+mode="batch"
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+  --interactive | --no-keepalive) mode=${1#--}; shift ;;
+  --*) echo "vps-ssh: no such mode: $1" >&2; usage >&2; exit 2 ;;
+esac
+case $mode in
+  batch) options+=(-o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=4) ;;
+  interactive) options+=(-t -o ServerAliveInterval=15 -o ServerAliveCountMax=3) ;;
+  no-keepalive) options+=(-o BatchMode=yes) ;;
+esac
+# bin/tests' fake ssh refuses a call without it, and records the mode.
+export VPS_SSH_WRAPPED=$mode
+exec ssh "${options[@]}" "$@"

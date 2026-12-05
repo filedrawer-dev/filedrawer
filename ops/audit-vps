@@ -60,6 +60,7 @@ esac
 # The overrides are for tests.
 ops_dir="${FILEDRAWER_OPS_DIR:-$(dirname "$0")}"
 remote_dir="$(dirname "$0")/remote"
+vps_ssh="$(dirname "$0")/lib/vps-ssh"
 repo="${FILEDRAWER_REPO:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)}"
 
 die() {
@@ -75,7 +76,7 @@ vps_host=$(setting VPS_HOST) || true
 [[ -n "$vps_host" ]] || die "no VPS_HOST in $ops_dir/.vps.env; ops/provision-vps writes it"
 in_repo fetch -q origin || die "git fetch origin failed"
 
-facts=$(ssh -o BatchMode=yes "root@$vps_host" "bash -s" < "$remote_dir/audit-facts.sh") ||
+facts=$("$vps_ssh" "root@$vps_host" "bash -s" < "$remote_dir/audit-facts.sh") ||
   die "ssh root@$vps_host failed"
 
 # drift NAME HASH: how the server's copy of ops/remote/NAME stands against

@@ -893,3 +893,24 @@ def test_a_run_still_going_past_the_limit_stops(deploy):
     assert "still running" in result.stderr
     assert "nothing changed" in result.stderr
     assert deploy.host.calls("curl") == []
+
+
+def test_the_install_alone_waits_out_a_dropped_link(deploy):
+    # A client that gave up while the link was down would have the server's install
+    # die of SIGPIPE mid-way once it came back: only that call has no keepalive.
+    result = deploy.run()
+    assert result.returncode == 0, result.stderr
+    calls, modes = deploy.host.calls(), deploy.host.modes()
+    assert len(calls) == len(modes)
+    for call, mode in zip(calls, modes):
+        want = "no-keepalive" if "filedrawer-install production" in call else "batch"
+        assert mode == want, call
+
+
+def test_a_lost_connection_during_the_install_says_it_may_still_finish(deploy):
+    deploy.host.answer("/usr/local/sbin/filedrawer-install production *", status=255)
+    result = deploy.run()
+    assert result.returncode != 0
+    assert "connection" in result.stderr
+    assert "may still" in result.stderr
+    assert not deploy.smoke_log.exists()

@@ -66,12 +66,13 @@ setting_from() {
 VPS_HOST=$(setting_from "$ops_dir/.vps.env" VPS_HOST || true)
 [[ -n "$VPS_HOST" ]] || die "no VPS_HOST in $ops_dir/.vps.env: run ops/provision-vps first" 2
 script="$(dirname "$0")/remote/field-test-key.sh"
+vps_ssh="$(dirname "$0")/lib/vps-ssh"
 
 # remote LINE: runs the remote script as root, LINE as stdin's first line, which the
 # remote shell reads into $FIELD_TEST; prints what it prints.
 remote() {
   { printf '%s\n' "$1"; cat "$script"; } \
-    | ssh -o BatchMode=yes "root@$VPS_HOST" 'IFS= read -r FIELD_TEST; export FIELD_TEST; bash -s'
+    | "$vps_ssh" "root@$VPS_HOST" 'IFS= read -r FIELD_TEST; export FIELD_TEST; bash -s'
 }
 
 # keep TEXT: rewrites the key file in place, mode 600, in a folder only you read.
