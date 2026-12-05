@@ -3,6 +3,8 @@ from the references the crates and bin/tests make today. A change that adds or d
 such a reference updates this list. bin/tests/test_agent_pre_commit.py covers each
 kind of reference in a scratch workspace."""
 
+import importlib.machinery
+import importlib.util
 import re
 import subprocess
 from pathlib import Path
@@ -11,6 +13,11 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "bin/checks-needed"
+_loader = importlib.machinery.SourceFileLoader("checks_needed", str(SCRIPT))
+cn = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("checks_needed", _loader)
+)
+_loader.exec_module(cn)
 
 
 def checks_needed(*paths: str) -> subprocess.CompletedProcess:
@@ -94,6 +101,7 @@ def selected(tmp_path: Path, *paths: str) -> list[str]:
     """The bin test files bin/checks-needed --bin-tests picks for a change to `paths`,
     or bin/tests for all of them."""
     out = tmp_path / "bin-tests"
+    out.unlink(missing_ok=True)
     done = subprocess.run(
         [str(SCRIPT), "--bin-tests", str(out), str(REPO)],
         input="\0".join(paths),
@@ -208,3 +216,90 @@ def test_help_says_what_it_does():
     assert done.returncode == 0
     assert "agent-pre-commit" in done.stdout
     assert "bin/checks-needed --why PATH" in done.stdout
+
+
+def test_bin_tests_refuses_to_write_over_a_file_that_holds_text(tmp_path):
+    # FILE is where the answer goes, not the path asked about: `--bin-tests
+    # docs/design.md` once cut that file down to one line.
+    kept = tmp_path / "design.md"
+    kept.write_text("# A design\n")
+    done = subprocess.run(
+        [str(SCRIPT), "--bin-tests", str(kept), str(REPO)],
+        input="bin/lychee",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 2
+    assert str(kept) in done.stderr
+    assert "--why" in done.stderr, "it points to the way to ask about a path"
+    assert kept.read_text() == "# A design\n"
+
+
+def test_bin_tests_writes_into_an_empty_file(tmp_path):
+    out = tmp_path / "bin-tests"
+    out.touch()
+    done = subprocess.run(
+        [str(SCRIPT), "--bin-tests", str(out), str(REPO)],
+        input="bin/lychee",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert out.read_text() == "bin/tests\n"
+
+
+def root_references(root: Path) -> list[str]:
+    """Each reference in the tree at `root` that reaches the whole repo, as --why
+    cites it: the first in each script, and each crate's."""
+    tree = cn.Tree(root)
+    found = [
+        cite
+        for path in tree.under(cn.ROOT)
+        for ref, cite in tree.script_refs(path).items()
+        if ref == cn.ROOT
+    ]
+    crate = cn.crate_refs(tree, cn.crate_folders(tree)).get(cn.ROOT)
+    return found + ([crate.text] if crate else [])
+
+
+def test_root_references_finds_a_join_of_a_name_onto_the_repo(tmp_path):
+    tests = tmp_path / "bin/tests"
+    tests.mkdir(parents=True)
+    (tests / "test_example.py").write_text(
+        "from pathlib import Path\n"
+        "REPO = Path(__file__).resolve().parents[2]\n"
+        'NAME = "ops/db"\n'
+        'KEPT = REPO / "ops/db"\n'
+        "LOST = REPO / NAME\n"
+        "ALSO = REPO / NAME / 'x'\n"
+    )
+    found = root_references(tmp_path)
+    # The first in each file: fixing it shows the next.
+    assert [cite.split(" -> ")[0] for cite in found] == [
+        "bin/tests/test_example.py:5: REPO / NAME"
+    ]
+
+
+def test_root_references_finds_a_crate_that_includes_the_repo_root(tmp_path):
+    crate = tmp_path / "crates/x"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[package]\nname = "x"\n')
+    (crate / "src/lib.rs").write_text(
+        'const A: &str = include_str!("../../../docs/a.md");\n'
+        'const B: &str = include_str!("../../..");\n'
+    )
+    found = root_references(tmp_path)
+    assert len(found) == 1 and found[0].startswith("crates/x/src/lib.rs:2:"), found
+
+
+def test_no_reference_reaches_the_whole_repo():
+    # One that does makes every path an input of its check, which then fails this
+    # file's table of which checks each path needs, far from the cause.
+    found = root_references(REPO)
+    assert not found, (
+        "these join a name checks-needed can't read onto the repo, so every path "
+        "becomes an input of each check that reads them; join a literal, as "
+        'REPO / "path" or REPO / "bin" / name:\n' + "\n".join(found)
+    )

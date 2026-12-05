@@ -84,7 +84,11 @@
 # bin/tests/test_no_wall_clock_limits.py, since a test with a wall-clock limit
 # otherwise passes its commit and fails only the full check, and
 # bin/tests/test_checks_needed.py, since a test that began to read skills/ changed
-# which checks a skills edit needs and failed that table only when it landed. For a
+# which checks a skills edit needs and failed that table only when it landed, and
+# bin/tests/test_no_git_in_repo.py, since a test that asked git about the repo passed
+# its commit and failed the landing, whose check copy is outside git. For a path
+# that needs either set, bin/tests/test_ops_scripts_tested.py, since ops/db reached
+# main with no test; it reads bin/tests and ops/, and runs once. For a
 # path in bin/, ops/ or .github/workflows (`sh-rules`):
 # bin/tests/test_no_early_exit_readers.py, since a script's pipe into `grep -q` passed
 # its commit and only a review found it, bin/tests/test_workflow_run_blocks.py,
@@ -414,8 +418,10 @@ fi
 # the scripts' early-exit pipes, the workflows' run blocks and the actions they name.
 if [ -n "$rules" ] && [ -x bin/pytest ]; then
   names=
-  needs py-rules && names="no_wall_clock_limits checks_needed"
+  needs py-rules && names="no_wall_clock_limits checks_needed no_git_in_repo ops_scripts_tested"
   needs sh-rules && names="$names no_early_exit_readers workflow_run_blocks workflow_supply_chain"
+  # It reads both bin/tests and ops/; once is enough.
+  needs sh-rules && ! needs py-rules && names="$names ops_scripts_tested"
   rule_tests=
   # Those the tree has: one checked out at an older commit lacks the newer ones.
   for name in $names; do
