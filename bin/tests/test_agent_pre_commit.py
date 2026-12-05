@@ -176,6 +176,7 @@ def template(tmp_path_factory) -> Path:
     for name in (
         "checks_needed",
         "no_git_in_repo",
+        "ops_scripts_tested",
         "no_early_exit_readers",
         "workflow_run_blocks",
         "workflow_supply_chain",
@@ -425,6 +426,8 @@ def test_the_checks_a_change_to_each_reference_needs(template, path, checks):
 RULE_TEST = "bin/tests/test_no_wall_clock_limits.py"
 NEEDED_TEST = "bin/tests/test_checks_needed.py"
 NO_GIT_TEST = "bin/tests/test_no_git_in_repo.py"
+# Read by both rule sets, as it reads bin/tests and ops/: run once.
+OPS_TESTED = "bin/tests/test_ops_scripts_tested.py"
 SH_RULE_TESTS = (
     "bin/tests/test_no_early_exit_readers.py bin/tests/test_workflow_run_blocks.py "
     "bin/tests/test_workflow_supply_chain.py"
@@ -448,9 +451,10 @@ def test_the_commit_check_runs_the_source_rules_for_a_bin_tests_change(repo):
     assert len(calls) == 1, calls
     # Each reads sources and takes seconds: the wall-clock rule, the table of which
     # checks a path needs, which a new test's reads can change, the rule against git
-    # in the repo, and, since bin/tests lies in bin/, the shell and workflow rules.
+    # in the repo, the rule that each ops/ script has a test, and, since bin/tests
+    # lies in bin/, the shell and workflow rules.
     assert calls[0].endswith(
-        f"-n0 {RULE_TEST} {NEEDED_TEST} {NO_GIT_TEST} {SH_RULE_TESTS}"
+        f"-n0 {RULE_TEST} {NEEDED_TEST} {NO_GIT_TEST} {OPS_TESTED} {SH_RULE_TESTS}"
     ), calls
     assert "pytest@9.2.0" in calls[0]
 
@@ -467,7 +471,7 @@ def test_a_script_or_workflow_change_runs_only_the_shell_and_workflow_rules(repo
     hook(repo, env=QUEUE_EXIT, script="agent-commit-check")
 
     (call,) = uvx_calls(repo)
-    assert call.endswith(f"-n0 {SH_RULE_TESTS}"), call
+    assert call.endswith(f"-n0 {SH_RULE_TESTS} {OPS_TESTED}"), call
 
 
 def test_a_tree_without_the_checks_needed_test_runs_the_rest(repo):
@@ -478,7 +482,9 @@ def test_a_tree_without_the_checks_needed_test_runs_the_rest(repo):
     hook(repo, env=QUEUE_EXIT, script="agent-commit-check")
 
     (call,) = uvx_calls(repo)
-    assert call.endswith(f"-n0 {RULE_TEST} {NO_GIT_TEST} {SH_RULE_TESTS}"), call
+    assert call.endswith(
+        f"-n0 {RULE_TEST} {NO_GIT_TEST} {OPS_TESTED} {SH_RULE_TESTS}"
+    ), call
 
 
 def test_the_rules_run_only_with_rules_and_only_for_a_change_they_read(repo):

@@ -18,12 +18,14 @@ name and the first path that needs it:
                listed in NOT_FOR_AGENTS, and for a skill change the
                skill_folders tests (the full check's nextest holds them)
     py-rules   at a commit, bin/tests/test_no_wall_clock_limits.py,
-               bin/tests/test_checks_needed.py and
-               bin/tests/test_no_git_in_repo.py, which need no build (the full
-               check's bin-tests holds them)
+               bin/tests/test_checks_needed.py,
+               bin/tests/test_no_git_in_repo.py and
+               bin/tests/test_ops_scripts_tested.py, which need no build (the
+               full check's bin-tests holds them)
     sh-rules   at a commit, bin/tests/test_no_early_exit_readers.py,
-               bin/tests/test_workflow_run_blocks.py and
-               bin/tests/test_workflow_supply_chain.py, which read the scripts
+               bin/tests/test_workflow_run_blocks.py,
+               bin/tests/test_workflow_supply_chain.py and
+               bin/tests/test_ops_scripts_tested.py, which read the scripts
                and the workflows in about a second (the full check's bin-tests
                holds them)
     test-mods  at a commit, bin/test-modules, which needs no build (the full
