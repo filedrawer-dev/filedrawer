@@ -44,4 +44,7 @@ database="file:/srv/filedrawer/$environment/data/filedrawer.db?mode=ro"
 # ssh joins its arguments into one remote shell line, so quote each one.
 remote=$(printf '%q ' runuser -u "$user" -- sqlite3 "$database" "$@")
 # -t gives sqlite3's prompt a terminal; with SQL on the line it only prints.
-exec ssh -t "root@$vps_host" "$remote"
+# The keepalives end the session within about 45 s of the connection going
+# dead, as when the laptop suspends, rather than leaving a frozen prompt until
+# TCP gives up many minutes later; the server's sqlite3 then gets SIGHUP.
+exec ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "root@$vps_host" "$remote"
