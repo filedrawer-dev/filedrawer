@@ -87,6 +87,8 @@ Entry text, series descriptions, feedback and screening notes are written by str
   The one exception is the server's own markdown, compiled in (`/terms` and `/privacy`), which renders through pulldown-cmark as written.
   Entry markdown renders through pulldown-cmark with raw HTML dropped, and links get `rel="nofollow ugc"`.
 - Text from an author reaches a card only through the analyzer, which removes its newlines and cuts it to the line's cap.
+- A link preview's tags (`crates/server/src/preview.rs`) hold author text only as a card line, or after a card's label on one line through `respond::one_line` and a cap.
+  The plain text inside that document is escaped by the server's own askama escaper, `pretext`, which rewrites `&`, `<` and `>` and leaves quotes, so it is for an element's text and never for an attribute.
 - Plain-text responses put the server's own fields above the fixed delimiter line and author text below it (`docs/design.md`, Agent interface).
   The tests check every line above the delimiter against the keys in `crates/server/tests/it/common/mod.rs` (`SINGLE_KEYS`, `REPEATED_KEYS`), so a new server field adds its key there.
   A route the installer and the skills needn't name goes in `NOT_FOR_AGENTS` in `crates/server/tests/it/skill.rs`: one only a browser uses, one only for agents working on the server rather than writing entries (`/staging/status`), or `/`, whose plain text only points an agent without the skills to `/skill.md` (the owner's decision, 2026-11-08); every other route must be named in `/skill.md` or a skill in `skills/`.

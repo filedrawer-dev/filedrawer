@@ -449,9 +449,17 @@ impl TestApp {
         link.strip_prefix(PUBLIC_URL).unwrap().to_string()
     }
 
+    /// GETs `path` asking for plain text, which every client may: without it, a
+    /// client that is no browser gets the text inside an HTML document on the routes
+    /// that have a preview (`previews.rs`).
     pub async fn get(&self, path: &str) -> Reply {
-        self.send(Request::get(path).body(Body::empty()).unwrap())
-            .await
+        self.send(
+            Request::get(path)
+                .header("accept", "text/plain")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
     }
 
     /// Sends `request` as if over a connection from `peer`, as `filedrawer-server serve`

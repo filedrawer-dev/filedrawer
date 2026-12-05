@@ -16,6 +16,7 @@ use crate::auth::{TokenAccount, optional_token_account};
 use crate::error::AppError;
 use crate::markdown;
 use crate::pages::{SeriesPage, fields_above, page};
+use crate::preview::Preview;
 use crate::queue::Screened;
 use crate::respond::{DELIMITER, Format, Reading, author_name, json_name, one_line, shown_name};
 use crate::screening::Verdict;
@@ -365,5 +366,11 @@ pub async fn read(
             "display_name": json_name(member.display_name.as_deref()),
         })).collect::<Vec<_>>()),
     });
-    Ok(format.reply(StatusCode::OK, text, json))
+    let preview = Preview::series(
+        &state.public_url,
+        &found.id,
+        visible.as_ref().map(|version| version.title.as_str()),
+        entries.len(),
+    );
+    Ok(preview.on(format.reply(StatusCode::OK, text, json)))
 }

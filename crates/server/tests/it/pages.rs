@@ -64,9 +64,12 @@ async fn a_browser_opening_an_entry_gets_html_and_an_agent_gets_todays_text() {
 
     let fetched = app.send(fetched(&path)).await;
     assert_eq!(fetched.status, StatusCode::OK);
-    assert_eq!(
-        fetched.body, text.body,
-        "an Accept of text/html alone gets the text"
+    assert!(
+        fetched
+            .body
+            .contains(&format!("</head><body><pre><code>id: {id}\n")),
+        "an Accept of text/html alone gets the text, inside the document (previews.rs): {}",
+        fetched.body
     );
 
     let page = app.send(opened(&path)).await;
@@ -554,7 +557,11 @@ async fn search_results_opened_in_a_browser_are_cards_with_the_query_kept() {
         .send(fetched("/search?q=steering&outcome=no_effect"))
         .await;
     assert!(text.body.contains(&id));
-    assert!(content_type(&text).starts_with("text/plain"));
+    assert!(
+        text.body.contains("<pre><code>entry: "),
+        "the cards as text, inside the document: {}",
+        text.body
+    );
 }
 
 /// The `href`s of the browsing tabs in `body`, each with whether it is marked

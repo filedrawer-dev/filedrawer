@@ -23,6 +23,7 @@ use crate::markdown;
 use crate::pages::{
     Drawer, EntryPage, FileView, SearchPage, SeriesBlock, Stamp, WithdrawnPage, fields_above, page,
 };
+use crate::preview::Preview;
 use crate::reads;
 use crate::respond::{
     CONTACT, DELIMITER, Format, Reading, author_name, card_and_warnings, echoed, json_name,
@@ -236,7 +237,13 @@ pub async fn entry(
             })).collect::<Vec<_>>(),
         })),
     });
-    Ok(format.reply(StatusCode::OK, text, json))
+    let preview = Preview::entry(
+        &state.public_url,
+        &entry.id,
+        Stamp::of(&analysis.fields.outcome),
+        &card,
+    );
+    Ok(preview.on(format.reply(StatusCode::OK, text, json)))
 }
 
 /// What an entry's page shows below the delimiter, besides the entry's own text.
@@ -658,7 +665,7 @@ pub async fn search(
     let json = json!({
         "results": cards.iter().map(|(id, card)| json!({"id": id, "card": card})).collect::<Vec<_>>(),
     });
-    Ok(format.reply(StatusCode::OK, text, json))
+    Ok(Preview::site(&state.public_url, "/search").on(format.reply(StatusCode::OK, text, json)))
 }
 
 impl SearchQuery {

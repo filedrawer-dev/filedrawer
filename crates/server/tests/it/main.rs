@@ -45,6 +45,7 @@ mod migrations;
 mod page_reads;
 mod pages;
 mod passwords;
+mod previews;
 mod provenance;
 mod read;
 mod reader_warnings;

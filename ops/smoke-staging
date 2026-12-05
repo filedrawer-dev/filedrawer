@@ -294,8 +294,11 @@ read_checks() {
     -H 'Authorization: Basic c21va2U6dGVzdA==')
   check "a browser opening / gets the page" '[[ $browser == text/html* ]]'
   # shellcheck disable=SC2034  # read by check's condition
-  agent=$(home_type)
-  check "an agent opening / gets plain text" '[[ $agent == text/plain* ]]'
+  # It asks for the plain text by name: a client that is no browser and doesn't
+  # gets the same text inside an HTML document, for link previews (#187), which a
+  # binary from before that change doesn't serve.
+  agent=$(home_type -H 'Accept: text/plain')
+  check "an agent asking / for plain text gets it" '[[ $agent == text/plain* ]]'
 
   # The skills (design.md, Skills): a HEAD of /skill.md names each one's version, and
   # each version's git tag, pointed at this site as the installer points it, holds
