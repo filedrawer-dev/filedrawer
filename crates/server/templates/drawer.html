@@ -24,6 +24,6 @@
 {%- if drawer.back.is_some() || drawer.more.is_some() %}
 <nav class="pages" aria-label="Pages">
 <span>{% if let Some(href) = drawer.back %}<a href="{{ href }}">← Back</a>{% endif %}</span>
-<span>{% if let Some(href) = drawer.more %}<a href="{{ href }}">More →</a>{% endif %}</span>
+<span>{% if let Some(href) = drawer.more %}<a href="{{ href }}">{{ drawer.more_label }}</a>{% endif %}</span>
 </nav>
 {%- endif %}

@@ -609,6 +609,7 @@ pub async fn search(
         row_model: query.row_model.clone().filter(|model| !model.is_empty()),
         row_claim: known::<Claim>("row_claim", query.row_claim.as_deref())?,
         cites: cited_key(query.cites.as_deref())?,
+        without_admins: false,
     };
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let page_number = query.page.unwrap_or(1).max(1);

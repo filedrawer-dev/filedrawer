@@ -657,14 +657,93 @@ async fn a_view_skips_the_readme_but_keeps_the_line_to_paste() {
     }
 }
 
+/// Whether `body`'s links between pages, under the cards, hold Recent's link to every
+/// entry, `/search`.
+fn links_to_all_entries(body: &str) -> bool {
+    body.split_once(r#"<nav class="pages""#)
+        .is_some_and(|(_, pages)| pages.contains(r#"<a href="/search">"#))
+}
+
+/// Publishes an entry titled `title` as a new admin account, and returns its ID.
+async fn admins_entry(app: &TestApp, title: &str) -> String {
+    let cookie = common::owner(app).await;
+    let token = common::new_token(app, &cookie).await;
+    let reply = app
+        .post_as("/entries", Some(&token), entry(title, ""))
+        .await;
+    let id = common::id_in(&reply.body);
+    app.post_as(&format!("/e/{id}/publish"), Some(&token), "")
+        .await;
+    id
+}
+
 #[tokio::test]
-async fn recent_ends_with_a_link_to_the_older_entries_only_when_there_are_more() {
+async fn recent_leaves_out_an_admins_entries_and_links_to_all_of_them() {
+    let app = test_app().await;
+    let id = public_entry(&app).await;
+    let admins = admins_entry(&app, "The admin's own result").await;
+    for path in ["/", "/?view=recent"] {
+        let recent = app.send(opened(path)).await;
+        assert!(
+            recent.body.contains(&format!("href=\"/e/{id}\"")),
+            "{path}: {}",
+            recent.body
+        );
+        assert!(!recent.body.contains(&admins), "{path}: {}", recent.body);
+        assert!(
+            links_to_all_entries(&recent.body),
+            "{path}: {}",
+            recent.body
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_admins_entries_stay_in_random_most_read_and_search() {
+    let app = test_app().await;
+    public_entry(&app).await;
+    let admins = admins_entry(&app, "The admin's own result").await;
+    // A reader, so Most read lists it.
+    let reader = Request::get(format!("/e/{admins}"))
+        .header("sec-fetch-dest", "document")
+        .header("sec-fetch-mode", "navigate")
+        .header("user-agent", "Mozilla/5.0 Firefox/140.0")
+        .header("x-forwarded-for", "203.0.113.9")
+        .body(Body::empty())
+        .unwrap();
+    // From Caddy on the same host, which forwards the reader's address.
+    let read = app.send_from("127.0.0.1:40000", reader).await;
+    assert_eq!(read.status, StatusCode::OK);
+    for path in ["/?view=random", "/?view=read", "/search"] {
+        let page = app.send(opened(path)).await;
+        assert!(
+            page.body.contains(&format!("href=\"/e/{admins}\"")),
+            "{path}: {}",
+            page.body
+        );
+    }
+    let text = app.get("/search").await;
+    assert!(text.body.contains(&admins), "{}", text.body);
+}
+
+#[tokio::test]
+async fn recent_with_only_an_admins_entries_is_empty_but_for_the_link() {
+    let app = test_app().await;
+    let admins = admins_entry(&app, "The admin's own result").await;
+    let recent = app.send(opened("/")).await;
+    assert!(!recent.body.contains(&admins), "{}", recent.body);
+    assert!(recent.body.contains(r#"class="empty""#), "{}", recent.body);
+    assert!(links_to_all_entries(&recent.body), "{}", recent.body);
+}
+
+#[tokio::test]
+async fn recent_ends_with_a_link_to_every_entry_only_when_there_are_more() {
     let app = test_app().await;
     for n in 0..20 {
         app.submit(&entry(&format!("Result {n}"), "")).await;
     }
     let full = app.send(opened("/?view=recent")).await;
-    assert!(!full.body.contains("page=2"), "{}", full.body);
+    assert!(!links_to_all_entries(&full.body), "{}", full.body);
     // A second account, since a new account's day takes 20 entries.
     let other = app.other_token().await;
     let reply = app
@@ -674,11 +753,8 @@ async fn recent_ends_with_a_link_to_the_older_entries_only_when_there_are_more()
     app.post_as(&format!("/e/{id}/publish"), Some(&other), "")
         .await;
     let more = app.send(opened("/")).await;
-    assert!(
-        more.body.contains(r#"href="/search?page=2""#),
-        "{}",
-        more.body
-    );
+    assert!(links_to_all_entries(&more.body), "{}", more.body);
+    assert!(!more.body.contains("page=2"), "{}", more.body);
 }
 
 #[tokio::test]

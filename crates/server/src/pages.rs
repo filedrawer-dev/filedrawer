@@ -100,6 +100,9 @@ pub fn is_title_line(index: &usize) -> bool {
     *index == 1
 }
 
+/// What a tab's link on to its next page says.
+const MORE: &str = "More →";
+
 /// A way the home page shows the drawer, for people browsing out of curiosity
 /// (design.md, Pages for people); agents search instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,20 +158,30 @@ impl View {
     }
 
     /// The links from page `page` back to the page before and on to the next, the
-    /// next only when `more` follow. Recent goes on in `/search`'s second page, which
-    /// lists the newest first, 20 a page.
+    /// next only when `more` follow: for Recent, entries it doesn't show, the admins'
+    /// among them. Recent goes on in `/search`, which lists every
+    /// entry from the newest: its second page isn't what follows, since Recent leaves
+    /// out the admins' entries.
     pub fn links(self, page: i64, more: bool) -> (Option<String>, Option<String>) {
         let href = |page: i64| match page {
             1 => format!("/?view={}", self.name()),
             _ => format!("/?view={}&page={page}", self.name()),
         };
         match self {
-            View::Recent => (None, more.then(|| "/search?page=2".to_string())),
+            View::Recent => (None, more.then(|| "/search".to_string())),
             View::MostRead => (
                 (page > 1).then(|| href(page - 1)),
                 more.then(|| href(page + 1)),
             ),
             View::Random => (None, None),
+        }
+    }
+
+    /// What its link on to more says.
+    pub fn more_label(self) -> &'static str {
+        match self {
+            View::Recent => "All entries →",
+            View::MostRead | View::Random => MORE,
         }
     }
 
@@ -202,6 +215,8 @@ pub struct Drawer<'a> {
     /// The search page has its own links.
     pub back: Option<String>,
     pub more: Option<String>,
+    /// What the link on says.
+    pub more_label: &'static str,
 }
 
 impl<'a> Drawer<'a> {
@@ -229,6 +244,7 @@ impl<'a> Drawer<'a> {
             empty: current.map_or("No entries match.", View::empty),
             back: None,
             more: None,
+            more_label: current.map_or(MORE, View::more_label),
         }
     }
 }

@@ -873,6 +873,9 @@ pub struct Filters {
     /// A public entry's ID stands for every public version of its chain, and for the
     /// chain's slug among its own account's entries.
     pub cites: Option<String>,
+    /// Leaves out entries whose author is an admin, as the home page's Recent does
+    /// (design.md, Pages for people).
+    pub without_admins: bool,
 }
 
 /// The order of results.
@@ -1017,6 +1020,8 @@ pub async fn search(
                     SELECT 1 FROM entry_references r JOIN cited k ON k.key = r.key
                     WHERE r.entry_seq = e.seq
                       AND (k.account_id IS NULL OR k.account_id = e.account_id)))
+             AND (?14 = 0 OR NOT EXISTS (
+                    SELECT 1 FROM accounts o WHERE o.id = e.account_id AND o.is_admin = 1))
            ORDER BY
              CASE WHEN ?12 = 'random' THEN random() END,
              CASE WHEN ?12 = 'read' THEN -rc.readers END,
@@ -1035,7 +1040,8 @@ pub async fn search(
         offset,
         filters.cites,
         order_name,
-        since
+        since,
+        filters.without_admins
     )
     .fetch_all(&mut *connection)
     .await?;

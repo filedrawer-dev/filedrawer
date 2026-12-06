@@ -16,8 +16,7 @@ use crate::respond::{RunsOwnScript, echoed, wants_page};
 use crate::routes::read::DEFAULT_LIMIT;
 use crate::{AppState, time};
 
-/// How many cards a tab shows: a page of search results, so Recent's next page is
-/// `/search`'s second.
+/// How many cards a tab shows: a page of search results.
 const SHOWN: i64 = DEFAULT_LIMIT;
 
 #[derive(Debug, Deserialize)]
@@ -64,10 +63,20 @@ pub async fn home(
     };
     let order = view.order(time::now_utc().date());
     let offset = (page_number - 1).saturating_mul(SHOWN);
+    // Recent leaves out the admins' entries, so the newest ones don't make the
+    // archive look like one person's (design.md, Pages for people).
+    let filters = Filters {
+        without_admins: view == View::Recent,
+        ..Filters::default()
+    };
     // One more than a page, to know whether more follow.
-    let mut found =
-        entries::search(&state.pool, &Filters::default(), order, SHOWN + 1, offset).await?;
-    let more = found.cut_to(SHOWN);
+    let mut found = entries::search(&state.pool, &filters, order, SHOWN + 1, offset).await?;
+    let mut more = found.cut_to(SHOWN);
+    if view == View::Recent && !more {
+        // Its link leads to every entry, so the ones it left out count as more.
+        let all = entries::search(&state.pool, &Filters::default(), order, 1, 0).await?;
+        more = all.total > found.total;
+    }
     let mut drawer = Drawer::new(Some(view), "", &found);
     (drawer.back, drawer.more) = view.links(page_number, more);
     if page_number > 1 {

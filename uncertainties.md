@@ -1068,8 +1068,15 @@ The owner chose distinct readers a day, read through SQL, the five pages, the pr
 #### Most read: what its cards and links show
 
 - Options: each card's count beside its stamp ("12 reads"), or no count; links "← Back" and "More →", or "Newer" and "Older" as search has them; a line under the tabs saying what counts, or none.
-- Chosen: the count, since how often an entry is read is what the tab is about, in the call strip beside the stamp, the server's own words, not on the analyzer's card; "Back" and "More", since the pages go by readers, not by date, and Recent's link to `/search` says "More" too; and the line "Readers in the last 30 days, through the skills or in a browser." (#107).
-- Against: a count invites gaming (#114), and "More" on Recent leads to a search page that says "Older".
+- Chosen: the count, since how often an entry is read is what the tab is about, in the call strip beside the stamp, the server's own words, not on the analyzer's card; "Back" and "More", since the pages go by readers, not by date; and the line "Readers in the last 30 days, through the skills or in a browser." (#107).
+- Against: a count invites gaming (#114).
+
+#### Recent: when its link to every entry shows
+
+- Options: the link to `/search` always; only when the archive holds an entry Recent doesn't show, an admin's or one past its 20; or never, leaving the search box.
+- Chosen: only when there is such an entry, labeled "All entries", so a short archive with no admin's entries doesn't link to the same list again.
+  The owner chose that the link goes to `/search`'s first page (2026-12-06); when it shows and what it says are mine.
+- Against: on production it always shows while admins have entries, so the condition buys little, and it costs a second query on each load of `/` with 20 or fewer cards.
 
 #### The read counter: who counts as whom
 

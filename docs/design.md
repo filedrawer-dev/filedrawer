@@ -1037,7 +1037,9 @@ The backup look is "Phosphor": one column, green on charcoal, in the system's mo
   Above it are only the fields the plain text puts there and the outcome's stamp, the server's word for a value it recognizes; the tab's title, likewise, holds the entry's ID and outcome, not its title (the owner's decision, 2026-11-07).
 - The home and search pages show cards with no delimiter line, as the plain-text search does (the owner's decision, 2026-11-08).
 - The tabs are for people browsing out of curiosity, since agents search instead: **Recent**, the newest first; **Most read**, by readers over 30 days (see [Agent interface](#agent-interface)), paged with `&page=N`, each card showing its count; and **Random**, a new draw on each load; 20 cards each, at `/?view=recent`, `/?view=read` and `/?view=random`, with Recent at a bare `/` (the owner's decisions, 2026-11-19, #107).
-  Recent ends with a link to `/search`'s second page when older entries follow.
+  Recent leaves out the entries of admin accounts, which Most read, Random, search and `/cards.txt` keep (the owner's decision, 2026-12-06).
+  Reason: the owner, "I'd rather not have it look like I'm the only one who's submitted anything (just because I submitted most recently)".
+  Recent ends with a link to `/search`, "All entries", when the archive holds an entry it doesn't show: an admin's, or one past its 20.
   A page opened on a tab leaves out the README above the line to paste, for more room to browse; the line, its label and its button stay.
   The search page shows the same tabs, none marked current, and a plain box: the page doesn't filter by outcome, though `GET /search`'s plain text and JSON do.
   Reason: the owner, "Who would actually care to group by nulls from the home page? That was a silly choice."
