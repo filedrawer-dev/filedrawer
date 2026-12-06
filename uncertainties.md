@@ -1628,8 +1628,10 @@ An agent chose these on 2026-12-05; the owner chose the entry's two lines and th
   The label would sit in one tag and the models, which the author wrote, in another, against the card's rule, and the outcome is already in the title.
   Against: Slack's preview is plainer than it could be.
 - Options, for the pages browsers get: add the same tags; or wait.
-  Chosen: wait for the paste test (#187), since no fetcher is known to send `Sec-Fetch-Dest: document` and so to get those pages.
-  Against: if iMessage's fetcher does send it, its previews show only the page's `<title>` until the tags are added.
+  The owner chose to add them on 2026-12-06 (#187), over the agent's choice to wait for the paste test.
+  Then an agent chose, the same day, which pages: only those of `/`, `/search`, `/e/<id>` and `/series/<id>`; or every page, the others with the site's tags.
+  Chosen: the four, the routes whose plain text gets the document, so a link previews the same whoever fetches it.
+  Against: a pasted link to `/beta`, `/terms` or `/privacy` shows only its `<title>`.
 - Options, for the document's `<title>`: the entry's title; or only the server's words, `Entry <id> · <outcome> · File Drawer`.
   Chosen: the server's words, as the owner decided for a page's `<title>` on 2026-11-07.
   Against: a tool that shows only `<title>` says nothing of what the entry found.

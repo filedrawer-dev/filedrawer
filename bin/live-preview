@@ -319,6 +319,8 @@ class Preview:
     def source(self, name: str) -> str:
         if name == "drawer.html":
             return "{{ drawer_html|safe }}"
+        if name == "preview_tags.html":
+            return "{{ preview_html|safe }}"
         text = (self.templates / name).read_text()
         for call, attribute in ASKAMA_CALLS.items():
             text = re.sub(
@@ -336,6 +338,7 @@ class Preview:
         end = server_page.index('<p class="foot">')
         html = self.page(
             server_page[start:end].rstrip() + "\n",
+            preview_tags(server_page),
             readme,
             f"/static/site.css?live={self.stamp(self.static / 'site.css')}",
             f"/static/copy.js?live={self.stamp(self.static / 'copy.js')}",
@@ -349,7 +352,7 @@ class Preview:
         self.drop_caches()
         link = '<link rel="stylesheet" href="about:stylesheet">'
         html = self.page(
-            "", True, "about:stylesheet", (self.static / "copy.js").as_uri()
+            "", "", True, "about:stylesheet", (self.static / "copy.js").as_uri()
         )
         if link not in html:
             raise ValueError(
@@ -376,9 +379,15 @@ class Preview:
         return font
 
     def page(
-        self, drawer_html: str, readme: bool, css_href: str, script_href: str
+        self,
+        drawer_html: str,
+        preview_html: str,
+        readme: bool,
+        css_href: str,
+        script_href: str,
     ) -> str:
-        """home.html rendered around `drawer_html`."""
+        """home.html rendered around `drawer_html`, with `preview_html` as its link
+        preview tags."""
         environment = jinja2.Environment(
             loader=jinja2.FunctionLoader(self.source),
             autoescape=True,
@@ -389,9 +398,23 @@ class Preview:
             public_url=self.public_url,
             readme=readme,
             drawer_html=drawer_html,
+            preview_html=preview_html,
             css_href=css_href,
             script_href=script_href,
         )
+
+
+def preview_tags(server_page: str) -> str:
+    """The line of link preview tags in `server_page`'s head, which the server fills
+    in from values the checkout's templates can't compute, or "" if it has none."""
+    return next(
+        (
+            line
+            for line in server_page.splitlines()
+            if line.startswith('<meta property="og:')
+        ),
+        "",
+    )
 
 
 def with_cookie(headers: dict[str, str], cookie: str) -> dict[str, str]:

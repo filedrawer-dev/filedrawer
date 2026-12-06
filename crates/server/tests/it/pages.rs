@@ -138,6 +138,26 @@ async fn the_home_page_puts_the_line_for_agents_before_the_first_card() {
     assert!(at_line < at_card);
 }
 
+/// `above`, a page's part above its delimiter, without the line of link preview
+/// tags in its head, which holds the card's lines behind their labels (design.md,
+/// Pages for people; the previews' own tests check that line).
+fn without_preview(above: &str) -> String {
+    let preview = "<meta property=\"og:";
+    assert_eq!(
+        above.lines().filter(|line| line.contains(preview)).count(),
+        above
+            .lines()
+            .filter(|line| line.starts_with(preview))
+            .count(),
+        "a preview tag off the preview's own line:\n{above}"
+    );
+    above
+        .lines()
+        .filter(|line| !line.starts_with(preview))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The text of `html`'s title element.
 fn title(html: &str) -> &str {
     html.split_once("<title>")
@@ -285,6 +305,7 @@ async fn the_entry_page_shows_no_entry_text_above_the_delimiter() {
     let page = app.send(opened(&format!("/e/{id}"))).await;
     assert_eq!(page.body.matches(DELIMITER).count(), 1, "{}", page.body);
     let (above, below) = page.body.split_once(DELIMITER).unwrap();
+    let above = without_preview(above);
     for text in [
         "A steering result",
         "Steering at layer 14",
@@ -296,7 +317,7 @@ async fn the_entry_page_shows_no_entry_text_above_the_delimiter() {
         );
         assert!(below.contains(text), "{text} is missing below it:\n{below}");
     }
-    let title = title(above);
+    let title = title(&above);
     assert!(title.contains(&id), "{above}");
     assert!(title.contains("null"), "{above}");
 }
@@ -883,6 +904,7 @@ async fn a_public_series_opened_in_a_browser_shows_its_description_below_the_del
     assert_eq!(page.status, StatusCode::OK, "{}", page.body);
     assert!(content_type(&page).starts_with("text/html"), "{page:?}");
     let (above, below) = page.body.split_once(DELIMITER).expect("a delimiter");
+    let above = without_preview(above);
     assert!(!above.contains("Layer sweep"), "{above}");
     assert!(below.contains("Layer sweep"), "{below}");
     assert!(below.contains("<h4>Models</h4>"), "{below}");

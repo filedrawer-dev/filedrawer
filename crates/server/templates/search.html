@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{% if title.is_empty() %}Search{% else %}Search: {{ title }}{% endif %}{% endblock %}
+{% block preview %}{% include "preview_tags.html" %}
+{% endblock %}
 {% block page %}
 {% include "drawer.html" %}
 {% if previous.is_some() || next.is_some() %}

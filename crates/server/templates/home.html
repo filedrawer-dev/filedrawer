@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block title %}AI Safety results - "Unpublished"{% endblock %}
+{% block preview %}{% include "preview_tags.html" %}
+{% endblock %}
 {% block head %}<script src="{{ crate::routes::assets::copy_script_href() }}" defer></script>{% endblock %}
 {% block page %}
 <section class="card pitch" aria-label="About">

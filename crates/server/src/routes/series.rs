@@ -326,6 +326,12 @@ pub async fn read(
             byline(member.display_name.as_deref())
         ));
     }
+    let preview = Preview::series(
+        &state.public_url,
+        &found.id,
+        visible.as_ref().map(|version| version.title.as_str()),
+        entries.len(),
+    );
     if as_page {
         let base = url::Url::parse(&format!("{}/series/{}", state.public_url, found.id)).ok();
         let description = visible.as_ref().map(|version| {
@@ -335,6 +341,7 @@ pub async fn read(
             StatusCode::OK,
             &SeriesPage {
                 id: &found.id,
+                preview,
                 fields: fields_above(&text),
                 dropped: description
                     .as_ref()
@@ -366,11 +373,5 @@ pub async fn read(
             "display_name": json_name(member.display_name.as_deref()),
         })).collect::<Vec<_>>()),
     });
-    let preview = Preview::series(
-        &state.public_url,
-        &found.id,
-        visible.as_ref().map(|version| version.title.as_str()),
-        entries.len(),
-    );
     Ok(preview.on(format.reply(StatusCode::OK, text, json)))
 }

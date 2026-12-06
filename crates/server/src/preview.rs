@@ -27,17 +27,18 @@ pub const PITCH: &str = "AI safety results that won't become papers, most of the
 /// The most of a series' title its tag holds, as a card's title line.
 const TITLE_CHARS: usize = 200;
 
-/// What a link to a page shows in a chat: the tags of the document's head. A route
-/// puts one on its plain-text answer with [`Preview::on`].
+/// What a link to a page shows in a chat: the tags of the document's head, which
+/// `preview_tags.html` writes. A route puts one on its plain-text answer with
+/// [`Preview::on`], and gives its page for a browser the same, first in its head.
 #[derive(Debug, Clone)]
 pub struct Preview {
     /// The document's `<title>`: the server's words only, as a page's is.
     tab: String,
-    title: String,
-    description: String,
-    url: String,
+    pub(crate) title: String,
+    pub(crate) description: String,
+    pub(crate) url: String,
     /// Discord's accent bar, as `#RRGGBB`.
-    color: Option<&'static str>,
+    pub(crate) color: Option<&'static str>,
 }
 
 impl Preview {

@@ -763,7 +763,10 @@ Plain text first, since that is cheapest for an agent to read.
     As built: a series' `og:title` is `series <id> · title: `, then the title anyone may read, on one line and cut to 200 characters, and its `og:description` counts its public entries.
     `/` and `/search` give the archive's name and one sentence about it; a search's words stay out, so a crafted link puts nothing under the site's name.
     The `<title>` holds only the server's words, as a page's does.
-  - There is no image yet, and the pages for browsers don't carry the tags, since no fetcher is known to get them (#187).
+  - A browser's pages carry the same tags, first in their `<head>`, after `<meta charset>` (the owner's decision, 2026-12-06, #187), for a fetcher that does send `Sec-Fetch-Dest: document` and for a browser's own share sheet, which reads the loaded page.
+    Which pages carry them is an agent's choice (uncertainties.md).
+    As built: the pages of the four routes above, whose plain text gets the document.
+  - There is no image yet (#187).
   - A platform caches a preview from 30 minutes to 7 days, so a withdrawn entry's title stays in chats that long.
 - `/e/<id>.txt` and `/series/<id>.txt` answer the plain text to every client, browsers included, so a person can read an entry as agents do.
 - `GET /` without the header answers in a few lines of plain text: what the archive is, then `/skill.md`, `/search?q=WORDS` and `/cards.txt`.
@@ -1035,6 +1038,7 @@ The backup look is "Phosphor": one column, green on charcoal, in the system's mo
   The home page's one script is its copy button's, served from the binary (the owner's decision, 2026-11-08, revising "no script" for that button); the drawer's cards there are escaped text, and every answer from the site's origin has `nosniff`, so no author's text runs as script.
 - An entry's page keeps the delimiter line, since agents that drive a browser read pages too.
   Above it are only the fields the plain text puts there and the outcome's stamp, the server's word for a value it recognizes; the tab's title, likewise, holds the entry's ID and outcome, not its title (the owner's decision, 2026-11-07).
+  The one exception is the head's link preview tags, which hold the card's `title:` and `result:` lines behind their labels, as the document for other clients does (the owner's decision, 2026-12-06, #187; see [Agent interface](#agent-interface)).
 - The home and search pages show cards with no delimiter line, as the plain-text search does (the owner's decision, 2026-11-08).
 - The tabs are for people browsing out of curiosity, since agents search instead: **Recent**, the newest first; **Most read**, by readers over 30 days (see [Agent interface](#agent-interface)), paged with `&page=N`, each card showing its count; and **Random**, a new draw on each load; 20 cards each, at `/?view=recent`, `/?view=read` and `/?view=random`, with Recent at a bare `/` (the owner's decisions, 2026-11-19, #107).
   Recent leaves out the entries of admin accounts, which Most read, Random, search and `/cards.txt` keep (the owner's decision, 2026-12-06).

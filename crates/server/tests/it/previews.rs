@@ -410,3 +410,54 @@ async fn the_accent_color_is_the_one_the_stylesheet_stamps_the_outcome_in() {
         assert_eq!(color, light, "{outcome}");
     }
 }
+
+/// The document's tags, from the first after its `<title>` to the end of its head.
+fn tags_of(head: &str) -> &str {
+    head.split_once("</title>")
+        .unwrap_or_else(|| panic!("no title in the head:\n{head}"))
+        .1
+}
+
+#[tokio::test]
+async fn a_browsers_page_carries_the_documents_tags_first_in_its_head() {
+    let app = test_app().await;
+    let id = app.submit(&entry("A steering result", "")).await;
+    let series = series_with_an_entry(&app).await;
+    let paths = [
+        "/".to_string(),
+        "/search?q=steering".to_string(),
+        format!("/e/{id}"),
+        format!("/series/{series}"),
+    ];
+    for path in &paths {
+        let document = app.send(request(path, &[])).await;
+        let (head, _) = parts(&document);
+        let tags = tags_of(head);
+        let page = app
+            .send(request(path, &[("sec-fetch-dest", "document")]))
+            .await;
+        assert_eq!(page.status, StatusCode::OK, "{path}: {}", page.body);
+        assert!(
+            header(&page, "content-type").starts_with("text/html"),
+            "{path}: {page:?}"
+        );
+        let first = format!(
+            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{tags}\n"
+        );
+        assert!(
+            page.body.starts_with(&first),
+            "{path}: the page's head doesn't open with the document's tags {tags}:\n{}",
+            page.body
+        );
+    }
+
+    let terms = app
+        .send(request("/terms", &[("sec-fetch-dest", "document")]))
+        .await;
+    assert_eq!(terms.status, StatusCode::OK, "{}", terms.body);
+    assert!(
+        !terms.body.contains("property=\"og:"),
+        "a page with no preview has no tags: {}",
+        terms.body
+    );
+}

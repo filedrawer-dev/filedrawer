@@ -40,8 +40,14 @@ DRAWER = (
     '<nav class="guides" aria-label="Browse"><a href="/?view=recent">RECENT</a></nav>\n'
     '<div class="drawer"><article class="card">a seeded entry</article></div>\n'
 )
+# The line of link preview tags the server puts in a page's head.
+SERVER_PREVIEW = (
+    '<meta property="og:site_name" content="File Drawer">'
+    '<meta property="og:title" content="the binary&#39;s preview">'
+)
 SERVER_HOME = (
-    '<!DOCTYPE html><html><body><div class="col">'
+    f'<!DOCTYPE html><html><head>\n<meta charset="utf-8">\n{SERVER_PREVIEW}\n'
+    '</head><body><div class="col">'
     f"<section>the binary's README</section>\n{DRAWER}"
     '<p class="foot">foot</p></div></body></html>'
 )
@@ -180,6 +186,7 @@ def test_the_home_page_renders_from_the_checkout_with_the_servers_drawer(preview
     assert 'class="paste-label"' in page, page
     assert "a seeded entry" in page, page
     assert "the binary's README" not in page, page
+    assert f'<meta charset="utf-8">\n{SERVER_PREVIEW}\n<meta name="viewport"' in page
     # It reloads itself when a file changes.
     assert "/__live/version" in page, page
 

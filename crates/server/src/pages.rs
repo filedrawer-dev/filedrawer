@@ -10,6 +10,7 @@ use time::Date;
 
 use crate::accounts::{Guarded, TokenView};
 use crate::entries::{ChainVersion, Doubted, Found, Order, OwnerEntry, PublicEntry};
+use crate::preview::Preview;
 use crate::reads;
 use crate::removed_entries::Standing;
 use crate::removed_files::{FileState, FileUse, OwnersFile};
@@ -253,6 +254,7 @@ impl<'a> Drawer<'a> {
 #[template(path = "home.html")]
 pub struct HomePage<'a> {
     pub public_url: &'a str,
+    pub preview: Preview,
     /// The README above the line to paste; a page opened on a tab leaves it out,
     /// for more room to browse.
     pub readme: bool,
@@ -276,6 +278,7 @@ pub struct LegalPage<'a> {
 #[derive(Template)]
 #[template(path = "search.html")]
 pub struct SearchPage<'a> {
+    pub preview: Preview,
     /// The words searched for as the tab's title shows them: in part, as
     /// `respond::echoed` cuts them.
     pub title: String,
@@ -338,6 +341,7 @@ pub struct SeriesBlock {
 #[template(path = "entry.html")]
 pub struct EntryPage<'a> {
     pub id: &'a str,
+    pub preview: Preview,
     pub stamp: Stamp,
     /// The server's fields, shown above the delimiter by `above_delimiter.html`.
     pub fields: Vec<Field>,
@@ -358,6 +362,7 @@ pub struct EntryPage<'a> {
 #[template(path = "series_page.html")]
 pub struct SeriesPage<'a> {
     pub id: &'a str,
+    pub preview: Preview,
     /// The server's fields, shown above the delimiter by `above_delimiter.html`.
     pub fields: Vec<Field>,
     pub dropped: bool,

@@ -163,6 +163,8 @@ pub async fn entry(
     for (number, note) in (1..).zip(&notes) {
         text.push_str(&format!("row {number}: {note}\n"));
     }
+    let stamp = Stamp::of(&analysis.fields.outcome);
+    let preview = Preview::entry(&state.public_url, &entry.id, stamp, &card);
     if as_page {
         let files = set.as_ref().map_or_else(Vec::new, |set| {
             set.files
@@ -184,6 +186,8 @@ pub async fn entry(
                 files,
                 card: &card,
                 cited: cited.as_ref(),
+                stamp,
+                preview,
             },
         ));
     }
@@ -237,12 +241,6 @@ pub async fn entry(
             })).collect::<Vec<_>>(),
         })),
     });
-    let preview = Preview::entry(
-        &state.public_url,
-        &entry.id,
-        Stamp::of(&analysis.fields.outcome),
-        &card,
-    );
     Ok(preview.on(format.reply(StatusCode::OK, text, json)))
 }
 
@@ -253,6 +251,8 @@ struct EntryParts<'a> {
     files: Vec<FileView>,
     card: &'a str,
     cited: Option<&'a CitedSeries>,
+    stamp: Stamp,
+    preview: Preview,
 }
 
 /// The public entry's page for a person: the server's fields as the plain text
@@ -289,7 +289,8 @@ fn entry_page(
         StatusCode::OK,
         &EntryPage {
             id: &entry.id,
-            stamp: Stamp::of(&analysis.fields.outcome),
+            preview: parts.preview,
+            stamp: parts.stamp,
             fields: fields_above(text),
             dropped,
             title: analysis.fields.title.as_deref().map(one_line),
@@ -641,11 +642,13 @@ pub async fn search(
     {
         tracing::error!(%error, "logging a search failed");
     }
+    let preview = Preview::site(&state.public_url, "/search");
     if as_page {
         let words = query.q.as_deref().unwrap_or("");
         return Ok(page(
             StatusCode::OK,
             &SearchPage {
+                preview,
                 title: echoed(words),
                 drawer: Drawer::new(None, words, &found),
                 previous: (page_number > 1).then(|| query.page_href(page_number - 1)),
@@ -666,7 +669,7 @@ pub async fn search(
     let json = json!({
         "results": cards.iter().map(|(id, card)| json!({"id": id, "card": card})).collect::<Vec<_>>(),
     });
-    Ok(Preview::site(&state.public_url, "/search").on(format.reply(StatusCode::OK, text, json)))
+    Ok(preview.on(format.reply(StatusCode::OK, text, json)))
 }
 
 impl SearchQuery {

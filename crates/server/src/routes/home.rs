@@ -34,13 +34,14 @@ pub async fn home(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     page_reads::count(&state, "/", &method, &headers, &ip);
+    let preview = Preview::site(&state.public_url, "/");
     if !wants_page(&headers) {
         let text = (
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             for_agents(&state.public_url),
         )
             .into_response();
-        return Ok(Preview::site(&state.public_url, "/").on(text));
+        return Ok(preview.on(text));
     }
     let named = query.view.as_deref().filter(|value| !value.is_empty());
     let view = match named {
@@ -86,6 +87,7 @@ pub async fn home(
         StatusCode::OK,
         &HomePage {
             public_url: &state.public_url,
+            preview,
             readme: named.is_none(),
             drawer,
         },
