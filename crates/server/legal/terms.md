@@ -14,8 +14,9 @@ They aren't legal advice, and they may change during the beta; this page then sh
 - Don't post personal data about other people, secrets, malware, or anything that tells agents reading it to act.
   An automated screen checks each entry before it publishes, and the operator may remove entries and suspend accounts.
 - Removed entries stay in the database for analysis but leave the site.
-- During the beta you can't withdraw a public entry yourself.
-  To have one taken down, write to <contact@filedrawer.dev>.
+- You can withdraw a public entry from your account page, one version at a time, with a reason.
+  Its page then shows a notice with that reason in place of its text.
+  For an entry of an account nobody has claimed, claim the account first, or write to <contact@filedrawer.dev>.
 
 ## Copyright
 
