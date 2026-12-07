@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""usage: ops/concierge home NAME | list
+
+A folder and a HOME of its own for each concierge project. The owner offers to
+write up other people's results for File Drawer: they send a repo or report link,
+an agent drafts the entry, and it is posted from an unclaimed account of the
+project's own, which the person may claim. The submit skill keeps its token at a
+fixed path, ~/.config/filedrawer/filedrawer.dev.header, and on the owner's machine
+that file is the owner's account. So each project gets a HOME, and the skill's
+commands run with it. .claude/skills/concierge says how a run goes.
+
+  ops/concierge home NAME   make the project's folder, and its home/ inside
+                            (both mode 700), if they aren't there, and print
+                            home/'s path
+  ops/concierge list        each project, and whether its header file holds a
+                            token ("token" or "no token"), never the token
+
+NAME is the project's, lowercase letters, digits and "-", at most 40 characters,
+starting with a letter or digit.
+
+Start each of the submit skill's commands that reads the header file, run from
+this repo's top, with
+
+  h=$(ops/concierge home NAME) && export HOME="$h" &&
+
+so ~ and $HOME in it are the project's, and the command stops when the name is
+refused. Give the prefix to nothing else: a cargo or uv run with it would install
+its toolchain into the project's home.
+
+The folders are in /home/carver/code/claudedev/keep/filedrawer/concierge, or in
+$FILEDRAWER_CONCIERGE_DIR when that is set. A project's notes, clone and drafts
+go beside its home/. A lost home/ loses the only token of an unclaimed account:
+its public entries stay up and nobody can manage them.
+"""
+
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path("/home/carver/code/claudedev/keep/filedrawer/concierge")
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+HEADER = Path(".config/filedrawer/filedrawer.dev.header")
+
+README = """# Concierge projects
+
+One folder per project the owner drafts File Drawer entries for, made by the
+filedrawer repo's `ops/concierge home NAME` (`-h`), and filled by its concierge
+skill (`.claude/skills/concierge`).
+
+- `NAME/home/`: the HOME the submit skill's commands run with for that project.
+  Its `.config/filedrawer/filedrawer.dev.header` holds the token of the project's
+  account, and of an unclaimed account it is the only one: don't delete it.
+- `NAME/notes.md`, `NAME/repo/`, `NAME/report/`, `NAME/drafts/`: what the person
+  sent, their clone, their report and the drafted entries.
+"""
+
+
+class Usage(Exception):
+    """Exit 2."""
+
+
+def root() -> Path:
+    return Path(os.environ.get("FILEDRAWER_CONCIERGE_DIR") or ROOT)
+
+
+def home(name: str) -> Path:
+    if not NAME.fullmatch(name):
+        raise Usage(
+            f"concierge: the name {name!r} must be lowercase letters, digits and "
+            '"-", at most 40 characters, starting with a letter or digit'
+        )
+    folder = root()
+    path = folder / name / "home"
+    path.mkdir(parents=True, exist_ok=True)
+    for private in (path.parent, path):
+        private.chmod(0o700)
+    readme = folder / "README.md"
+    if not readme.exists():
+        readme.write_text(README)
+    return path
+
+
+def holds_token(header: Path) -> bool:
+    try:
+        lines = header.read_text().splitlines()
+    except OSError:
+        return False
+    return any(line.startswith("Authorization: Bearer fdt_") for line in lines)
+
+
+def rows() -> list[str]:
+    """One line per project: its name, and whether its header file holds a token."""
+    folder = root()
+    if not folder.is_dir():
+        return []
+    names = sorted(p.name for p in folder.iterdir() if (p / "home").is_dir())
+    return [
+        f"{name}  {'token' if holds_token(folder / name / 'home' / HEADER) else 'no token'}"
+        for name in names
+    ]
+
+
+def main(argv: list[str]) -> int:
+    try:
+        match argv:
+            case ["-h" | "--help"]:
+                print(__doc__, end="")
+            case ["home", name]:
+                print(home(name))
+            case ["list"]:
+                for row in rows():
+                    print(row)
+            case _:
+                raise Usage(
+                    "concierge: expected `home NAME` or `list`; "
+                    "ops/concierge -h says more"
+                )
+    except Usage as error:
+        print(error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
