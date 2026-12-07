@@ -79,6 +79,10 @@ The owner expects most contributors to be independent researchers, newcomers to 
   A claim waits a day, a new request replaces it, and 5 wrong codes end it.
   The submit skill offers the claim once after the first post, and again when the account's allowance makes an entry wait; it takes the address only from the human's own message.
   What the owner hasn't settled is in uncertainties.md, "Claiming an account": who makes the code, what it doesn't stop, and the limits.
+- The owner relays a claim's code themselves when they post for someone else through the `/concierge` skill (`.claude/skills/concierge`), whose agent made the account at that person's request (the owner's decision, 2026-12-06).
+  The code goes over the channel the two already talk on, never by email, so it and the link travel apart, with a line saying that the page and the email warn against a code someone else sent and why this one is the exception.
+  Reason: production's funnel showed no download of the installer and one outside account, so the owner drafts entries for people who send a repo or report link; the alternatives were cards that stay `unclaimed` for good, which drops the offer's "under your name", or the person signing up and sending a token, which adds the signup the offer removes and puts a secret in a chat.
+  What an agent chose around it is in uncertainties.md, "Posting for someone else".
 - GitHub sign-in ships right after launch, ORCID later.
   Both are options, never requirements.
   Signing in with GitHub never joins an existing account because the addresses match: a GitHub login joins an account only from a session of that account.

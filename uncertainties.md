@@ -546,6 +546,23 @@ The owner asked for a claim by email address, with a code the human enters and t
   Chosen: only units dated after today move, only earlier, into days that have room counting every unit already there, series' and screened entries' included.
   Against: an entry whose screening already waits behind today's spent screening cap gains nothing from an earlier unit.
 
+#### Posting for someone else
+
+The owner asked for a skill and a script to post other people's results for them (`/concierge`, `ops/concierge`), with one unclaimed account a project and the claim's code relayed; these choices around it are mine.
+
+- Where the project's account lives.
+  Options: the submit skill's commands run with `HOME` set to a folder of the project's, so its fixed header path is the project's; the skill's commands rewritten to another path; a change to the published skill to take the path from a variable.
+  Chosen: `HOME`, through `ops/concierge home NAME`, with a check of the account's ID before and after each submit.
+  Against: an agent that forgets the prefix on one command sends the owner's token, and only the ID check stands between that and a contact's result posted as the owner's.
+- What counts as approval.
+  Options: the owner's message in the session, naming the drafts; a note the agent keeps; the contact's own reply pasted in.
+  Chosen: the owner's message, which the submit skill's "Who decides" already takes, and it also covers the rule that leaves out a teammate's unpublished work.
+  Against: the contact's word reaches the site only through the owner, and nothing records it.
+- What the contact's repo may give.
+  Options: attach their code, push a tag, or only link a public commit.
+  Chosen: link a public commit, or leave `code` out and ask them to make the repo public; the agent runs none of their code and recomputes from their data files.
+  Against: entries from private repos carry no code, and a number that only a log holds goes in unrecomputed, with a caveat.
+
 ### Versions and batches
 
 #### Versions form one line
