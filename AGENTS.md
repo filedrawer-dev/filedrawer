@@ -77,6 +77,8 @@ The field test's entries and logs are in `field-test/`, git-excluded and local o
   A new route is named there or in a skill, or listed in `NOT_FOR_AGENTS` in `crates/server/tests/it/skill.rs` (CODING_STANDARDS.md, Untrusted text, says which); a test refuses one that is neither.
   `CODING_STANDARDS.md` holds the rules the review applies.
 - `crates/server/templates`: the HTML pages, askama templates.
+  design.md's Pages for people says what a page may show above its delimiter, in its `<head>` and in its title, so read it before you change a template.
+  `bin/live-preview` renders `base.html` and `home.html`, and what they include, with jinja2, so a template they include that uses askama's own syntax needs a stand-in in its `source()`.
   A template can't reach a field from inside a macro call, so `matches!(file.state, ...)` fails to compile; give the type a method instead.
   The server sends a page only to a request with `Sec-Fetch-Dest: document` (design.md, Agent interface): `curl -H 'Sec-Fetch-Dest: document' URL` gets the HTML, and `curl -H 'Accept: text/plain' URL` the text agents read.
   A curl with neither gets, from `/`, `/search`, `/e/<id>` and `/series/<id>`, that text inside a small HTML document whose head holds the tags link previews read (`crates/server/src/preview.rs`, #187).

@@ -764,6 +764,7 @@ Plain text first, since that is cheapest for an agent to read.
     `/` and `/search` give the archive's name and one sentence about it; a search's words stay out, so a crafted link puts nothing under the site's name.
     The `<title>` holds only the server's words, as a page's does.
   - A browser's pages carry the same tags, first in their `<head>`, after `<meta charset>` (the owner's decision, 2026-12-06, #187), for a fetcher that does send `Sec-Fetch-Dest: document` and for a browser's own share sheet, which reads the loaded page.
+    An entry's and a series' tags are then the one author text above the page's delimiter (see [Pages for people](#pages-for-people)).
     Which pages carry them is an agent's choice (uncertainties.md).
     As built: the pages of the four routes above, whose plain text gets the document.
   - There is no image yet (#187).
