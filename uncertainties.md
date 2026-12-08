@@ -1664,3 +1664,23 @@ An agent chose these on 2026-12-05; the owner chose the entry's two lines and th
 - Options, for `/staging/headers`: also count the clients given the document; or leave "given a page" meaning a browser's page.
   Chosen: left, since the paste test reads each client's headers there, which don't change.
   Against: a fetcher that got the document reads as "0 given a page".
+
+#### Link previews: the image's card, tags and files
+
+An agent chose these on 2026-12-08; the owner chose the card, one for each outcome, shown large, and the icon.
+
+- Options, for a series, whose entries' outcomes differ, and for an entry whose outcome the server doesn't recognize: the NULL card, as `/` gets; or a fifth card with no stamp.
+  Chosen: the card with no stamp.
+  Against: one more PNG in the binary, about 46 kB.
+- Options, for the image's tags: `og:image` alone; or its width, height and alt text too.
+  Chosen: all four.
+  Discord fetches an image to measure it when the size is missing, and the alt text is the server's words, such as "File Drawer index card, stamped NULL".
+  Against: about 280 bytes more in the head every fetch tool reads.
+- Options, for the icon's links: on the pages browsers get; or in the document for other clients too, where Slack reads an icon for the site's name.
+  Chosen: the pages only, to keep the document's head short for agents.
+  Against: Slack shows no icon beside "File Drawer".
+- Options, for the 180 px PNG: the logo as it is; or with square corners.
+  Chosen: square, since an iPhone rounds the corners itself and paints what is transparent black.
+- Options, for telling a PNG left stale after its SVG changed, with no browser in the checks: nothing; or the SVG's SHA-256 recorded in the PNG, which a test compares.
+  Chosen: the hash, in a `tEXt` chunk.
+  Against: it tells that a PNG was rendered from the SVG, not that Chromium drew it well, so look at an image after changing it.

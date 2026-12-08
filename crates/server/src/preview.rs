@@ -18,6 +18,7 @@ use crate::auth::bearer_token;
 use crate::pages::Stamp;
 use crate::provenance::Provenance;
 use crate::respond::{accepts, one_line, wants_json, wants_page};
+use crate::routes::assets::Card;
 use crate::search_log::SKILL_CLIENT;
 
 /// What the archive is, in a sentence: the description of every page with none of
@@ -39,6 +40,14 @@ pub struct Preview {
     pub(crate) url: String,
     /// Discord's accent bar, as `#RRGGBB`.
     pub(crate) color: Option<&'static str>,
+    /// The image's address, with the site's own, since apps fetch it from the tag.
+    pub(crate) image: String,
+    pub(crate) image_alt: &'static str,
+}
+
+/// `card`'s address on the site at `public_url`.
+fn image(public_url: &str, card: Card) -> String {
+    format!("{public_url}{}", card.href())
 }
 
 impl Preview {
@@ -51,6 +60,8 @@ impl Preview {
             description: PITCH.to_string(),
             url: format!("{public_url}{path}"),
             color: None,
+            image: image(public_url, Card::Null),
+            image_alt: Card::Null.alt(),
         }
     }
 
@@ -68,6 +79,8 @@ impl Preview {
             description: line("result: ").unwrap_or(PITCH).to_string(),
             url: format!("{public_url}/e/{id}"),
             color: Some(stamp.color),
+            image: image(public_url, stamp.card),
+            image_alt: stamp.card.alt(),
         }
     }
 
@@ -84,6 +97,8 @@ impl Preview {
             description: format!("entries: {entries}"),
             url: format!("{public_url}/series/{id}"),
             color: None,
+            image: image(public_url, Card::Plain),
+            image_alt: Card::Plain.alt(),
         }
     }
 

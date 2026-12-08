@@ -838,6 +838,49 @@ async fn the_search_pages_title_repeats_the_words_only_in_part() {
     assert!(!title.contains("help page"), "{title}");
 }
 
+/// The `href` of the page's one `<link>` that starts with `link`.
+fn href_of<'a>(page: &'a str, link: &str) -> &'a str {
+    let open = format!("{link} href=\"");
+    let mut found = page.split(open.as_str());
+    found.next();
+    let href = found
+        .next()
+        .unwrap_or_else(|| panic!("no {link} on the page:\n{page}"));
+    assert!(found.next().is_none(), "{link} twice on the page");
+    href.split_once('"').unwrap().0
+}
+
+#[tokio::test]
+async fn every_page_links_the_drawer_as_its_icon_and_a_png_for_a_phones_home_screen() {
+    let app = test_app().await;
+    for path in ["/", "/terms", "/login"] {
+        let page = app.send(opened(path)).await;
+        let icon = href_of(&page.body, "<link rel=\"icon\" type=\"image/svg+xml\"");
+        assert!(icon.starts_with("/static/logo.svg?v="), "{path}: {icon}");
+        let (status, headers, bytes) = app.file(icon).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(headers["content-type"], "image/svg+xml", "{path}");
+        assert!(bytes.starts_with(b"<svg "), "{path}: not an SVG");
+
+        let touch = href_of(&page.body, "<link rel=\"apple-touch-icon\"");
+        assert!(
+            touch.starts_with("/static/logo-180.png?v="),
+            "{path}: {touch}"
+        );
+        let (status, headers, bytes) = app.file(touch).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(headers["content-type"], "image/png", "{path}");
+        assert_eq!(common::png_size(&bytes), (180, 180), "{path}");
+        assert!(
+            headers["cache-control"]
+                .to_str()
+                .unwrap()
+                .contains("immutable"),
+            "{path}: {headers:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_stylesheet_and_fonts_come_from_the_site() {
     let app = test_app().await;

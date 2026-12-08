@@ -411,6 +411,131 @@ async fn the_accent_color_is_the_one_the_stylesheet_stamps_the_outcome_in() {
     }
 }
 
+/// The card `path`'s document names as its image: the file's name under
+/// `/static/preview/`, and its alt text.
+async fn card_of(app: &TestApp, path: &str) -> (String, String) {
+    let reply = app.send(request(path, &[])).await;
+    let (head, _) = parts(&reply);
+    let name = tag(head, "og:image")
+        .strip_prefix(&format!("{}/static/preview/", common::PUBLIC_URL))
+        .unwrap_or_else(|| panic!("{path}: the image isn't one of the site's cards: {head}"))
+        .split_once("?v=")
+        .unwrap_or_else(|| panic!("{path}: the image's address has no hash: {head}"))
+        .0
+        .to_string();
+    (name, tag(head, "og:image:alt").to_string())
+}
+
+#[tokio::test]
+async fn every_preview_names_a_large_card_the_site_serves_as_a_png_of_that_size() {
+    let app = test_app().await;
+    let id = app.submit(&entry("A steering result", "")).await;
+    let series = series_with_an_entry(&app).await;
+    for path in [
+        "/".to_string(),
+        "/search?q=steering".to_string(),
+        format!("/e/{id}"),
+        format!("/series/{series}"),
+    ] {
+        let reply = app.send(request(&path, &[])).await;
+        let (head, _) = parts(&reply);
+        assert!(
+            head.contains("<meta name=\"twitter:card\" content=\"summary_large_image\">"),
+            "{path}: {head}"
+        );
+        // Apps fetch the image from the tag alone, so it holds the site's address.
+        let address = tag(head, "og:image");
+        let local = address
+            .strip_prefix(common::PUBLIC_URL)
+            .unwrap_or_else(|| panic!("{path}: the image is on another site: {address}"));
+        let (status, headers, bytes) = app.file(local).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {local}");
+        assert_eq!(headers["content-type"], "image/png", "{path}");
+        assert!(
+            headers["cache-control"]
+                .to_str()
+                .unwrap()
+                .contains("immutable"),
+            "{path}: {headers:?}"
+        );
+        let (width, height) = common::png_size(&bytes);
+        assert_eq!((width, height), (1200, 630), "{path}");
+        assert_eq!(tag(head, "og:image:width"), width.to_string(), "{path}");
+        assert_eq!(tag(head, "og:image:height"), height.to_string(), "{path}");
+        // WhatsApp shows no image of 600 KB or more (#187).
+        assert!(bytes.len() < 600_000, "{path}: {} bytes", bytes.len());
+        // The icon is for browsers' pages: this head stays short for agents.
+        assert!(!head.contains("rel=\"icon\""), "{path}: {head}");
+    }
+}
+
+#[tokio::test]
+async fn an_entrys_card_carries_its_outcomes_stamp_and_a_page_with_no_one_outcome_has_none() {
+    let app = test_app().await;
+    for (outcome, card, alt) in [
+        (
+            "no_effect",
+            "null.png",
+            "File Drawer index card, stamped NULL",
+        ),
+        (
+            "inconclusive",
+            "inconclusive.png",
+            "File Drawer index card, stamped INCONCLUSIVE",
+        ),
+        (
+            "effect",
+            "effect.png",
+            "File Drawer index card, stamped EFFECT",
+        ),
+        (
+            "mixed",
+            "mixed.png",
+            "File Drawer index card, stamped MIXED",
+        ),
+    ] {
+        let source = entry("A steering result", "")
+            .replace("outcome: no_effect", &format!("outcome: {outcome}"));
+        let id = app.submit(&source).await;
+        assert_eq!(
+            card_of(&app, &format!("/e/{id}")).await,
+            (card.to_string(), alt.to_string()),
+            "{outcome}"
+        );
+    }
+    // An outcome the format doesn't name is stamped "unrecognized", which no card says.
+    let source = entry("A steering result", "").replace("outcome: no_effect", "outcome: sideways");
+    let id = app.submit(&source).await;
+    assert_eq!(card_of(&app, &format!("/e/{id}")).await.0, "plain.png");
+    // The archive's own pages lead with nulls, as its pitch does.
+    for path in ["/", "/search"] {
+        assert_eq!(card_of(&app, path).await.0, "null.png", "{path}");
+    }
+    let series = series_with_an_entry(&app).await;
+    assert_eq!(
+        card_of(&app, &format!("/series/{series}")).await,
+        (
+            "plain.png".to_string(),
+            "File Drawer index card".to_string()
+        )
+    );
+}
+
+#[tokio::test]
+async fn each_card_is_a_file_of_its_own_and_no_other_name_answers() {
+    let app = test_app().await;
+    let mut seen = Vec::new();
+    for name in ["null", "inconclusive", "effect", "mixed", "plain"] {
+        let (status, _, bytes) = app.file(&format!("/static/preview/{name}.png")).await;
+        assert_eq!(status, StatusCode::OK, "{name}");
+        assert!(!seen.contains(&bytes), "{name} is another card's image");
+        seen.push(bytes);
+    }
+    for path in ["/static/preview/unknown.png", "/static/preview/null.svg"] {
+        assert_eq!(app.file(path).await.0, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
 /// The document's tags, from the first after its `<title>` to the end of its head.
 fn tags_of(head: &str) -> &str {
     head.split_once("</title>")

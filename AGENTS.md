@@ -83,7 +83,8 @@ The field test's entries and logs are in `field-test/`, git-excluded and local o
   The server sends a page only to a request with `Sec-Fetch-Dest: document` (design.md, Agent interface): `curl -H 'Sec-Fetch-Dest: document' URL` gets the HTML, and `curl -H 'Accept: text/plain' URL` the text agents read.
   A curl with neither gets, from `/`, `/search`, `/e/<id>` and `/series/<id>`, that text inside a small HTML document whose head holds the tags link previews read (`crates/server/src/preview.rs`, #187).
 - `crates/server/legal`: the text of `/terms` and `/privacy`, one markdown file each, which a browser gets rendered and an agent gets as it is.
-- `crates/server/static`: the pages' one stylesheet, the home page's one script (its copy button), and the Courier Prime fonts, with their license, compiled into the binary.
+- `crates/server/static`: the pages' one stylesheet, the home page's one script (its copy button), the Courier Prime fonts, with their license, the pages' icon and the cards link previews show, compiled into the binary.
+  `bin/site-images` (`-h`) writes the icon and the cards, each as an SVG and the PNG the server serves: change an image there and run it, which renders the PNGs in headless Chromium; a test refuses a PNG that wasn't rendered from its current SVG.
   Colors are tokens on `:root`, light by default and dark under `prefers-color-scheme: dark`; a change of look changes the tokens, not the rules.
   No test runs `copy.js` or lays the page out, since the checks open no browser (the owner's rule, 2026-11-25): after a change to `home.html`'s line to paste, to `copy.js` or to the slip's rules in `site.css`, run `bin/probe-copy` (`-h`), which clicks the slip in headless Chromium, at its edges too, and takes about 10 s.
 - `bin/live-preview` (`-h`): a live preview of the site's pages for drafting their text, as the owner does by hand, at http://localhost:8090 once the port is published from the host.

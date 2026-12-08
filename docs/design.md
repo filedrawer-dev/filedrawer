@@ -755,9 +755,9 @@ Plain text first, since that is cheapest for an agent to read.
   Reason: a link pasted into WhatsApp, Discord, Slack or Signal showed nothing.
   No preview fetcher sends `Sec-Fetch-Dest: document`, and Discord, Mastodon and Signal Desktop read only `text/html`.
   The server keeps no list of fetchers' User-Agents, so an app nobody has listed gets a preview too.
-  The rule against HTML for agents is "a quantitative goal of reducing waste", not a ban: the head is about 500 bytes of tags around an entry's two card lines, and the text has no markup.
+  The rule against HTML for agents is "a quantitative goal of reducing waste", not a ban: the head is about 800 bytes of tags around an entry's two card lines, some 280 of them the image's, and the text has no markup.
   - Which tags the head holds beside `og:title`, `og:description` and `og:url`, who still gets the plain text alone, and what stays plain text are an agent's choices (uncertainties.md).
-    As built: the head adds `og:site_name`, `og:type`, `twitter:card` and, for an entry, a `theme-color` of its outcome's stamp.
+    As built: the head adds `og:site_name`, `og:type`, `twitter:card`, the image's tags (below) and, for an entry, a `theme-color` of its outcome's stamp.
     The plain text alone goes to the skills (a User-Agent starting `filedrawer-skill`, or an `X-Filedrawer-Skill` header), to a request with a token, to one whose `Accept` names `text/plain`, and at the `.txt` paths; an `Accept` naming `application/json` gets JSON first, as before.
     A HEAD, errors, and the notices for withdrawn and removed entries stay plain text.
   - The body is escaped text in `<pre><code>` because that kept every line of an entry through 13 HTML-to-text converters; an unescaped `<plaintext>` lost every line in 5 of them and let an entry's text forge a tag for parsers that read by regex, as Signal's phone apps do, and `<pre>` alone kept 72% in turndown.
@@ -771,7 +771,13 @@ Plain text first, since that is cheapest for an agent to read.
     An entry's and a series' tags are then the one author text above the page's delimiter (see [Pages for people](#pages-for-people)).
     Which pages carry them is an agent's choice (uncertainties.md).
     As built: the pages of the four routes above, whose plain text gets the document.
-  - There is no image yet (#187).
+  - A link shows an image: an index card, 1200 by 630, with the home page's README sentence, the site's address and the outcome's stamp, one static PNG for each outcome, compiled into the binary (the owner's decisions, 2026-12-08, #187, from prototypes of three images).
+    An entry's link shows its outcome's card, and `/` and `/search` the NULL card.
+    The image shows large, above or below the text, which `twitter:card`'s `summary_large_image` asks of Discord and X.
+    The owner took an agent's recommendations here, and the reasons are the agent's: a single card stamped NULL would contradict the title beside it on an entry that found an effect, and a card with no stamp loses what makes it stand out; the pitch leads with nulls; and the card's text is the pitch, which a thumbnail is too small to show.
+    Which card a series and an unrecognized outcome get, the image's other tags and its address are an agent's choices (uncertainties.md).
+    As built: a card with no stamp for those two; `og:image`, with the site's own address since apps fetch it from the tag, then `og:image:width`, `og:image:height` and `og:image:alt`, the server's words; at `/static/preview/<name>.png?v=<hash>`.
+    Staging's Caddy refuses a GET without its key, so an app can't fetch the image there.
   - A platform caches a preview from 30 minutes to 7 days, so a withdrawn entry's title stays in chats that long.
 - `/e/<id>.txt` and `/series/<id>.txt` answer the plain text to every client, browsers included, so a person can read an entry as agents do.
 - `GET /` without the header answers in a few lines of plain text: what the archive is, then `/skill.md`, `/search?q=WORDS` and `/cards.txt`.
@@ -1037,6 +1043,8 @@ The backup look is "Phosphor": one column, green on charcoal, in the system's mo
   Reason: the first person to try the site didn't notice the small button that followed the line (the owner's decision, 2026-11-25, from nine mockups on the branch `prototype/copy-button`, #134).
   The slip's URL is no link, since a click there copies; a link under the slip, "See what it does", leads to it instead, so a person can still read what their agent will follow.
   It is under the slip and not in the label, where it cost the label a second row at phone width and pushed the copy button below the fold (the owner's decisions, 2026-11-25).
+- The pages' icon is a drawer front, with its brass label holder and pull and no text: an SVG, and a 180 px PNG for an iPhone's home screen, with no `favicon.ico` (the owner's decisions, 2026-12-08, from prototypes of four logos).
+  `bin/site-images` writes the icon and the link previews' cards, and keeps each one's SVG beside its PNG, so an image can be rendered at another size.
 - The site serves its own fonts: Courier Prime, under the SIL Open Font License.
   Reason: with Google Fonts, Google would see every visitor's IP, and the privacy page would have to name it.
   No page loads anything from another host, and the pages' Content-Security-Policy allows nothing from another host and no script but the server's own, on the home page alone, so an entry can't run code or make a reader's browser fetch from a third party either.

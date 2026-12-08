@@ -15,6 +15,7 @@ use crate::reads;
 use crate::removed_entries::Standing;
 use crate::removed_files::{FileState, FileUse, OwnersFile};
 use crate::removed_series::SeriesStanding;
+use crate::routes::assets::Card;
 use crate::series::{Owned, Refused};
 use crate::suspension::{OwnersAccount, OwnersEntry};
 use crate::withdraw::{Listed, MadePublic, Member};
@@ -38,6 +39,8 @@ pub struct Stamp {
     pub word: &'static str,
     pub class: &'static str,
     pub color: &'static str,
+    /// The card a link to the entry shows.
+    pub card: Card,
 }
 
 impl Stamp {
@@ -56,11 +59,18 @@ impl Stamp {
                     Outcome::Effect => "#2f5f8a",
                     Outcome::Mixed => Stamp::DIM,
                 },
+                card: match outcome {
+                    Outcome::NoEffect => Card::Null,
+                    Outcome::Inconclusive => Card::Inconclusive,
+                    Outcome::Effect => Card::Effect,
+                    Outcome::Mixed => Card::Mixed,
+                },
             },
             None => Stamp {
                 word: "unrecognized",
                 class: "unknown",
                 color: Stamp::DIM,
+                card: Card::Plain,
             },
         }
     }

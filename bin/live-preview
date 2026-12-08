@@ -102,6 +102,8 @@ REPO = Path(__file__).resolve().parents[1]
 ASKAMA_CALLS = {
     "crate::routes::assets::stylesheet_href()": "css_href",
     "crate::routes::assets::copy_script_href()": "script_href",
+    "crate::routes::assets::logo_href()": "logo_href",
+    "crate::routes::assets::touch_icon_href()": "touch_icon_href",
 }
 
 RELOAD = """<script>(function(){let v=null;setInterval(async()=>{try{
@@ -401,6 +403,9 @@ class Preview:
             preview_html=preview_html,
             css_href=css_href,
             script_href=script_href,
+            # The dev server's own files, which change only with bin/site-images.
+            logo_href="/static/logo.svg",
+            touch_icon_href="/static/logo-180.png",
         )
 
 

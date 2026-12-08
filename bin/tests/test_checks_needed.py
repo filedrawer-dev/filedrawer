@@ -138,6 +138,8 @@ def selected(tmp_path: Path, *paths: str) -> list[str]:
                 "bin/tests/test_checks_needed.py",
                 "bin/tests/test_license_copies.py",
                 "bin/tests/test_live_preview.py",
+                # The cards' sentence is the home page's.
+                "bin/tests/test_site_images.py",
             ],
         ),
         # test_npm_package.py runs pack.mjs, which packs the launcher beside it.

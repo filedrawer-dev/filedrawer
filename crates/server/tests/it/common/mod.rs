@@ -397,6 +397,16 @@ impl TestApp {
         }
     }
 
+    /// A GET's status, headers and bytes, for a file that isn't text, which `send`
+    /// can't read.
+    pub async fn file(&self, path: &str) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let bytes = body.collect().await.unwrap().to_bytes().to_vec();
+        (parts.status, parts.headers, bytes)
+    }
+
     /// GETs `path`, with a session cookie if given.
     pub async fn page(&self, path: &str, cookie: Option<&str>) -> Reply {
         let mut request = Request::get(path);
@@ -806,6 +816,13 @@ pub async fn owner(app: &TestApp) -> String {
         .await
         .unwrap();
     cookie
+}
+
+/// A PNG's width and height, from its header chunk.
+pub fn png_size(bytes: &[u8]) -> (u32, u32) {
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "not a PNG");
+    let number = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    (number(16), number(20))
 }
 
 /// `relative`, a path from this crate's folder, in the tree this test runs in. nextest

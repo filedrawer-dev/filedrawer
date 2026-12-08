@@ -404,6 +404,9 @@ fn build(state: AppState) -> Routes<Router> {
         .route("/static/site.css", get(routes::assets::stylesheet))
         .route("/static/copy.js", get(routes::assets::copy_script))
         .route("/static/fonts/{name}", get(routes::assets::font))
+        .route("/static/logo.svg", get(routes::assets::logo))
+        .route("/static/logo-180.png", get(routes::assets::touch_icon))
+        .route("/static/preview/{name}", get(routes::assets::card))
         .route("/entries", post(routes::submit::submit))
         .route(
             "/e/{id}",

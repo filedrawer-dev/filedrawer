@@ -72,6 +72,9 @@ const NOT_FOR_AGENTS: &[&str] = &[
     "/static/site.css",
     "/static/copy.js",
     "/static/fonts/{name}",
+    "/static/logo.svg",
+    "/static/logo-180.png",
+    "/static/preview/{name}",
 ];
 
 /// Each URL on this site that `text` names, as a path without its query, with each
